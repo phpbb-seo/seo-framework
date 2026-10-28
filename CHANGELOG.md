@@ -5,6 +5,18 @@ All notable changes to the **phpBB SEO Framework** project will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-10-28
+
+### Fixed
+- **Inbound SEO Pagination 404 Resolution (Fixes #1)**:
+  - Corrected ACP Dashboard master switch and manual route recompilation logic in `acp/main_module.php` to include `forum_page` and `topic_page` patterns during route cache compilation.
+  - Pre-bootstrap router (`rewrite.php`) now deterministically matches pagination requests (`/topic/{slug}-{id}/page/{page}/` and `/forum/{slug}-{id}/page/{page}/`), eliminating 404 errors.
+- **Subdirectory Installation Pagination URL Resolving**:
+  - Removed redundant `boardPrefix` stripping in `PublicResourceUrlResolver` that previously caused installations hosted in subdirectories matching resource names (e.g. `/forum/`) to double-strip the resource prefix and fall back to `?start=X`.
+  - Added unit tests covering subdirectory pagination resolution and verified full compatibility across domain roots and nested paths.
+
+---
+
 ## [1.3.0] - 2026-10-15
 
 ### Added

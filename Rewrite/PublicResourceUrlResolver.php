@@ -190,12 +190,8 @@ class PublicResourceUrlResolver
 
         // 3. Paginated links on already-rewritten SEO URLs (Idempotency)
         if (isset($parsedParams['start'])) {
-            $boardPrefix = rtrim($boardPath, '/');
-            $normPath = '/' . $cleanPath;
-            if ($boardPrefix !== '' && str_starts_with($normPath, $boardPrefix . '/')) {
-                $normPath = substr($normPath, strlen($boardPrefix));
-            }
-            $path = '/' . ltrim($normPath, '/');
+            // $cleanPath is already normalized and board-relative from normalizeBoardPath()
+            $path = '/' . ltrim($cleanPath, '/');
 
             // Check if it matches an already SEO-formatted topic URL
             $match = $this->permalinkProfile->matchTopic($path);
@@ -234,12 +230,6 @@ class PublicResourceUrlResolver
 
         // 4. Generic root-aware resolution for ALL other phpBB / ACP / Controller / Extension URLs
         // Any board-relative path is safely rooted to $boardPath to prevent browser-relative distortions across nested SEO paths.
-        $boardPrefix = rtrim($boardPath, '/');
-        $normClean = '/' . $cleanPath;
-        if ($boardPrefix !== '' && str_starts_with($normClean, $boardPrefix . '/')) {
-            $cleanPath = ltrim(substr($normClean, strlen($boardPrefix)), '/');
-        }
-
         $hasExistingQuery = str_contains($cleanPath, '?');
         $queryString = $this->buildQueryString($parsedParams, [], $isAmp, $hasExistingQuery);
         $finalUrl = $boardPath . $cleanPath . $queryString . $anchor;
@@ -299,6 +289,14 @@ class PublicResourceUrlResolver
             $this->boardPath = rtrim($path, '/') . '/';
         }
         return $this->boardPath;
+    }
+
+    /**
+     * Overrides or injects the board base path (e.g. for testing or explicit configuration).
+     */
+    public function setBoardPath(?string $boardPath): void
+    {
+        $this->boardPath = ($boardPath !== null) ? rtrim($boardPath, '/') . '/' : null;
     }
 
     /**

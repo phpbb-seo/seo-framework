@@ -119,10 +119,12 @@ class main_module
                 /** @var PermalinkConfiguration $permalinkConfig */
                 $permalinkConfig = $container->get('phpbbseo.framework.rewrite.permalink_configuration');
                 $patterns = [
-                    'forum'  => $permalinkConfig->getPattern('forum'),
-                    'topic'  => $permalinkConfig->getPattern('topic'),
-                    'member' => $permalinkConfig->getPattern('member'),
-                    'group'  => $permalinkConfig->getPattern('group'),
+                    'forum'      => $permalinkConfig->getPattern('forum'),
+                    'forum_page' => $permalinkConfig->getPattern('forum_page'),
+                    'topic'      => $permalinkConfig->getPattern('topic'),
+                    'topic_page' => $permalinkConfig->getPattern('topic_page'),
+                    'member'     => $permalinkConfig->getPattern('member'),
+                    'group'      => $permalinkConfig->getPattern('group'),
                 ];
                 $routeCompiler->compileAndDump($patterns);
             } catch (\Throwable $e) {
@@ -144,10 +146,12 @@ class main_module
                 /** @var PermalinkConfiguration $permalinkConfig */
                 $permalinkConfig = $container->get('phpbbseo.framework.rewrite.permalink_configuration');
                 $patterns = [
-                    'forum'  => $permalinkConfig->getPattern('forum'),
-                    'topic'  => $permalinkConfig->getPattern('topic'),
-                    'member' => $permalinkConfig->getPattern('member'),
-                    'group'  => $permalinkConfig->getPattern('group'),
+                    'forum'      => $permalinkConfig->getPattern('forum'),
+                    'forum_page' => $permalinkConfig->getPattern('forum_page'),
+                    'topic'      => $permalinkConfig->getPattern('topic'),
+                    'topic_page' => $permalinkConfig->getPattern('topic_page'),
+                    'member'     => $permalinkConfig->getPattern('member'),
+                    'group'      => $permalinkConfig->getPattern('group'),
                 ];
                 $routeCompiler->compileAndDump($patterns);
                 trigger_error($user->lang('SEO_CACHE_REBUILT_SUCCESS') . adm_back_link($this->u_action . '&amp;mode=dashboard'));
@@ -396,16 +400,20 @@ class main_module
                         'seo_pattern_member'             => (string) ($config['seo_pattern_member'] ?? '/member/{slug}-{id}/'),
                         'seo_pattern_group'              => (string) ($config['seo_pattern_group'] ?? '/group/{slug}-{id}/'),
                         'seo_prev_pattern_forum'         => (string) ($config['seo_prev_pattern_forum'] ?? '/forum/{slug}-{id}/'),
+                        'seo_prev_pattern_forum_page'    => (string) ($config['seo_prev_pattern_forum_page'] ?? '/forum/{slug}-{id}/page-{page}/'),
                         'seo_prev_pattern_topic'         => (string) ($config['seo_prev_pattern_topic'] ?? '/topic/{slug}-{id}/'),
+                        'seo_prev_pattern_topic_page'    => (string) ($config['seo_prev_pattern_topic_page'] ?? '/topic/{slug}-{id}/page-{page}/'),
                         'seo_prev_pattern_member'        => (string) ($config['seo_prev_pattern_member'] ?? '/member/{slug}-{id}/'),
                         'seo_prev_pattern_group'         => (string) ($config['seo_prev_pattern_group'] ?? '/group/{slug}-{id}/'),
                     ];
 
                     $prevPatterns = [
-                        'forum'  => $oldConfigValues['seo_pattern_forum'],
-                        'topic'  => $oldConfigValues['seo_pattern_topic'],
-                        'member' => $oldConfigValues['seo_pattern_member'],
-                        'group'  => $oldConfigValues['seo_pattern_group'],
+                        'forum'      => $oldConfigValues['seo_pattern_forum'],
+                        'forum_page' => $oldConfigValues['seo_pattern_forum_page'],
+                        'topic'      => $oldConfigValues['seo_pattern_topic'],
+                        'topic_page' => $oldConfigValues['seo_pattern_topic_page'],
+                        'member'     => $oldConfigValues['seo_pattern_member'],
+                        'group'      => $oldConfigValues['seo_pattern_group'],
                     ];
 
                     // Snapshot current route cache file content

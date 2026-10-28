@@ -30,6 +30,7 @@ class PublicResourceUrlResolverTest extends TestCase
             ['seo_permalink_preset', 'modern', 'modern'],
             ['posts_per_page', '20', '20'],
             ['topics_per_page', '25', '25'],
+            ['topics_per_page', '50', '25'],
         ]);
 
         $this->entityContext = new EntitySeoContext();
@@ -251,6 +252,49 @@ class PublicResourceUrlResolverTest extends TestCase
         $base = $this->resolver->getBoardPath();
         $resolved = $this->resolver->resolve('viewtopic.php', 'p=41#custom-fragment');
         $this->assertSame($base . 'topic/ruben-van-bommel-1715/#custom-fragment', $resolved);
+    }
+
+    /**
+     * Subdirectory installations where folder name matches resource name (e.g. /forum/).
+     * Pagination of already-rewritten URLs must not double-strip the resource prefix.
+     */
+    public function testSubdirectoryPaginationWithMatchingResourcePrefix(): void
+    {
+        $this->resolver->setBoardPath('/forum/');
+
+        try {
+            // Forum pagination resolution from rewritten SEO path
+            $resolvedForum = $this->resolver->resolve('/forum/forum/algemeen-2/', 'start=25');
+            $this->assertSame('/forum/forum/algemeen-2/page/2/', $resolvedForum);
+
+            // Topic pagination resolution from rewritten SEO path
+            $resolvedTopic = $this->resolver->resolve('/forum/topic/ruben-van-bommel-1715/', 'start=20');
+            $this->assertSame('/forum/topic/ruben-van-bommel-1715/page/2/', $resolvedTopic);
+
+            // Topic pagination resolution with query string embedded
+            $resolvedTopicEmbedded = $this->resolver->resolve('/forum/topic/ruben-van-bommel-1715/?start=20');
+            $this->assertSame('/forum/topic/ruben-van-bommel-1715/page/2/', $resolvedTopicEmbedded);
+        } finally {
+            $this->resolver->setBoardPath(null);
+        }
+    }
+
+    /**
+     * Subdirectory installations with general folder (e.g. /phpbb/).
+     */
+    public function testSubdirectoryPaginationWithGeneralFolder(): void
+    {
+        $this->resolver->setBoardPath('/phpbb/');
+
+        try {
+            $resolvedForum = $this->resolver->resolve('/phpbb/forum/algemeen-2/', 'start=25');
+            $this->assertSame('/phpbb/forum/algemeen-2/page/2/', $resolvedForum);
+
+            $resolvedTopic = $this->resolver->resolve('/phpbb/topic/ruben-van-bommel-1715/', 'start=20');
+            $this->assertSame('/phpbb/topic/ruben-van-bommel-1715/page/2/', $resolvedTopic);
+        } finally {
+            $this->resolver->setBoardPath(null);
+        }
     }
 }
 
