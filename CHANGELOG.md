@@ -5,6 +5,18 @@ All notable changes to the **phpBB SEO Framework** project will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-11-14
+
+### Fixed
+- **Infinite 301 Self-Redirect on Multi-Parameter URLs (Fixes #2)**:
+  - Fixed infinite 301 loop (`ERR_TOO_MANY_REDIRECTS`) occurring on SEO URLs carrying two or more query parameters (e.g. AJAX "Mark topics read" `?hash=...&mark=topics`, sort filters `?st=0&sk=t&sd=d`).
+  - **Sanitization at Boundary**: In `RequestContextFactory::sanitizeQuery()`, HTML entity-encoded ampersands (`&amp;`) introduced by phpBB core's `$request->server()` superglobal sanitization are unrolled into standard RFC 3986 `&` query parameter delimiters.
+  - **Defensive Current URL Construction**: In `RedirectResolver::resolve()`, decoded `$currentQuery` entities before constructing `$currentUrl` to guarantee structural parity with canonical `$targetUrl` generated via `http_build_query()`.
+  - **Loop Detection Normalization**: In `UrlSafetyValidator::normalizeUrl()`, normalized query entity encoding (`&amp;` to `&`) so loop prevention comparisons never fail due to entity formatting differences.
+  - Added unit test coverage across `RequestContextFactoryTest`, `RedirectResolverTest`, and `UrlSafetyValidatorTest`.
+
+---
+
 ## [1.3.1] - 2026-10-28
 
 ### Fixed

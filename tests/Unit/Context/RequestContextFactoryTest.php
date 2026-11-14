@@ -55,4 +55,27 @@ class RequestContextFactoryTest extends TestCase
 
         $this->assertSame('trusted.com', $context->host, 'Should reject untrusted host and use configured');
     }
+
+    public function testSanitizeQueryDecodesHtmlEntities(): void
+    {
+        $config = $this->createMock(ConfigurationProvider::class);
+        $config->method('get')->willReturnMap([
+            ['server_name', 'localhost', 'trusted.com'],
+            ['server_port', 80, 80],
+            ['server_protocol', 'http://', 'https://']
+        ]);
+
+        $request = $this->createMock(request_interface::class);
+        $request->method('server')->willReturnMap([
+            ['HTTP_HOST', '', 'trusted.com'],
+            ['HTTPS', 'off', 'on'],
+            ['SEO_PUBLIC_REQUEST_URI', '', '/forum/general-4/?hash=abc&amp;mark=topics&amp;mark_time=123'],
+            ['SCRIPT_NAME', '', '/viewforum.php'],
+        ]);
+
+        $factory = new RequestContextFactory($config);
+        $context = $factory->createFromPhpbbRequest($request);
+
+        $this->assertSame('hash=abc&mark=topics&mark_time=123', $context->query, 'HTML entities in query string must be decoded to plain & delimiters');
+    }
 }

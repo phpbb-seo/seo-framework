@@ -99,4 +99,44 @@ class RedirectResolverTest extends TestCase
         $this->assertNotNull($decision);
         $this->assertSame('https://example.com/topic/slug-100/page/3/?utm_source=test#p124', $decision->targetUrl);
     }
+
+    public function testNoRedirectLoopWhenMultipleQueryParametersPresent(): void
+    {
+        $resolver = new RedirectResolver();
+        $validator = $this->createValidator('example.com');
+
+        $context = new RequestContext('https', 'example.com', '/forum/general-4/', 'hash=abc&mark=topics', 'forum', 4, null);
+        $canonical = 'https://example.com/forum/general-4/';
+
+        $decision = $resolver->resolve($context, $canonical, $validator);
+
+        $this->assertNull($decision, 'Should not redirect when URL already matches canonical path with multiple query params');
+    }
+
+    public function testNoRedirectLoopWhenMultipleParametersEntityEncoded(): void
+    {
+        $resolver = new RedirectResolver();
+        $validator = $this->createValidator('example.com');
+
+        // Simulates phpBB request->server() returning entity-encoded query string
+        $context = new RequestContext('https', 'example.com', '/forum/general-4/', 'hash=abc&amp;mark=topics', 'forum', 4, null);
+        $canonical = 'https://example.com/forum/general-4/';
+
+        $decision = $resolver->resolve($context, $canonical, $validator);
+
+        $this->assertNull($decision, 'Should decode entities and prevent infinite 301 self-redirect loop');
+    }
+
+    public function testNoRedirectLoopOnSortFormMultipleParameters(): void
+    {
+        $resolver = new RedirectResolver();
+        $validator = $this->createValidator('example.com');
+
+        $context = new RequestContext('https', 'example.com', '/forum/general-4/', 'st=0&sk=t&sd=d', 'forum', 4, null);
+        $canonical = 'https://example.com/forum/general-4/';
+
+        $decision = $resolver->resolve($context, $canonical, $validator);
+
+        $this->assertNull($decision, 'Should not redirect on sort forms with multiple parameters');
+    }
 }

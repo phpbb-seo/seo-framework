@@ -20,12 +20,17 @@ class RedirectResolver
             return null; // Do not redirect to an unsafe canonical URL
         }
 
+        $currentQuery = (string) $context->query;
+        while (str_contains($currentQuery, '&amp;')) {
+            $currentQuery = str_replace('&amp;', '&', $currentQuery);
+        }
+
         $currentUrl = sprintf(
             '%s://%s/%s%s',
             $context->scheme,
             $context->host,
             ltrim($context->path, '/'),
-            empty($context->query) ? '' : '?' . $context->query
+            $currentQuery === '' ? '' : '?' . $currentQuery
         );
 
         $normalizedCurrent = $validator->normalizeUrl($currentUrl);

@@ -102,6 +102,10 @@ class RequestContextFactory
 
     private function sanitizeQuery(string $query): string
     {
-        return mb_convert_encoding($query, 'UTF-8', 'UTF-8');
+        $clean = mb_convert_encoding($query, 'UTF-8', 'UTF-8');
+        while (str_contains($clean, '&amp;')) {
+            $clean = str_replace('&amp;', '&', $clean);
+        }
+        return $clean;
     }
 }

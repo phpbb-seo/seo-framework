@@ -121,7 +121,14 @@ class UrlSafetyValidator
         $path = preg_replace('#//+#', '/', $path) ?? '/';
         $path = rawurldecode($path);
         
-        $query = isset($parsed['query']) ? '?' . $parsed['query'] : '';
+        $query = '';
+        if (isset($parsed['query'])) {
+            $normalizedQuery = $parsed['query'];
+            while (str_contains($normalizedQuery, '&amp;')) {
+                $normalizedQuery = str_replace('&amp;', '&', $normalizedQuery);
+            }
+            $query = '?' . $normalizedQuery;
+        }
         $fragment = isset($parsed['fragment']) ? '#' . $parsed['fragment'] : '';
         
         return $scheme . $host . $port . $path . $query . $fragment;

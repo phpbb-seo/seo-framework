@@ -58,5 +58,10 @@ class UrlSafetyValidatorTest extends TestCase
         $norm3 = $validator->normalizeUrl('https://trusted.com:443/path?query');
         $norm4 = $validator->normalizeUrl('https://trusted.com/path?query');
         $this->assertSame($norm3, $norm4);
+
+        // Query entity decoding: &amp; vs & must normalize to identical string for loop detection
+        $normWithEntity = $validator->normalizeUrl('https://trusted.com/path?hash=abc&amp;mark=topics');
+        $normPlain = $validator->normalizeUrl('https://trusted.com/path?hash=abc&mark=topics');
+        $this->assertSame($normPlain, $normWithEntity);
     }
 }
