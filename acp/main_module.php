@@ -245,27 +245,6 @@ class main_module
             ? min(100, (int) round(($totalCovered / $totalEntities) * 100))
             : 100;
 
-        // 4. Stock phpBB Web Server Front-Controller Rules (no core .htaccess edits required)
-        $scriptPath = (string) ($config['script_path'] ?? '/');
-        $scriptPath = '/' . trim($scriptPath, '/');
-        $subDir = ($scriptPath === '/') ? '' : $scriptPath;
-
-        $rewriteApache = "<IfModule mod_rewrite.c>\n" .
-            "RewriteEngine On\n" .
-            "RewriteCond %{REQUEST_FILENAME} !-f\n" .
-            "RewriteCond %{REQUEST_FILENAME} !-d\n" .
-            "RewriteRule ^(.*)$ app.php [QSA,L]\n" .
-            "</IfModule>";
-
-        $rewriteNginxRoot = "location / {\n" .
-            "\ttry_files \$uri \$uri/ /app.php?\$query_string;\n" .
-            "}";
-
-        $nginxSubPath = ($subDir !== '') ? $subDir : '/forum';
-        $rewriteNginxSub = "location {$nginxSubPath}/ {\n" .
-            "\ttry_files \$uri \$uri/ {$nginxSubPath}/app.php?\$query_string;\n" .
-            "}";
-
         $sitemapEnabled = (string) ($config['seo_sitemap_enable'] ?? '1') === '1';
         $boardUrl = generate_board_url();
         $sitemapPrefix = $configProvider->isModRewriteEnabled() ? '' : 'app.' . ($config['php_ext'] ?? 'php') . '/';
@@ -285,10 +264,6 @@ class main_module
             'STAT_GLOBAL_COVERAGE'    => $globalCoverage,
             'S_SITEMAP_ENABLED'       => $sitemapEnabled,
             'SITEMAP_URL'             => $sitemapUrl,
-            'BOARD_SUBDIR'            => $subDir !== '' ? $subDir : '/',
-            'REWRITE_APACHE'          => $rewriteApache,
-            'REWRITE_NGINX_ROOT'      => $rewriteNginxRoot,
-            'REWRITE_NGINX_SUB'       => $rewriteNginxSub,
             'U_ACTION_DASHBOARD'      => $this->u_action . '&amp;mode=dashboard',
             'SEO_PRESET'              => $permalinkConfig->getActivePreset(),
             'PATTERN_FORUM'           => $permalinkConfig->getPattern('forum'),

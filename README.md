@@ -106,54 +106,39 @@ Learn more about the Pro Edition at [https://www.phpbbseo.com/](https://www.phpb
 
 ## Installation & Upgrade
 
-### Fresh Installation
+### Fresh Installation (3 Simple Steps)
 
-1. Download the latest release package (`phpbbseo_framework_1.4.0.zip`) from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page.
-2. Extract the archive and upload the files to your phpBB installation so the directory path is:
+1. Download `phpbbseo_framework_1.4.0.zip` from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page and extract it into:
    ```text
    ext/phpbbseo/framework/
    ```
-3. Ensure your web server routes non-file requests to phpBB's standard `app.php` front controller (no extension-specific `.htaccess` or `rewrite.php` rules are required):
+2. In your **Administration Control Panel (ACP)**, go to **Customise &raquo; Manage Extensions**, find **phpBB SEO Framework**, and click **Enable**.
+3. Configure URL Rewriting in **ACP &raquo; General &raquo; Server settings &raquo; Enable URL Rewriting**:
 
-   #### Apache / LiteSpeed
-   phpBB's stock `.htaccess` already includes the required rule out of the box:
-   ```apache
-   <IfModule mod_rewrite.c>
-       RewriteEngine On
-       RewriteCond %{REQUEST_FILENAME} !-f
-       RewriteCond %{REQUEST_FILENAME} !-d
-       RewriteRule ^(.*)$ app.php [QSA,L]
-   </IfModule>
-   ```
-   *(If URL rewriting is disabled in **ACP &raquo; Server settings &raquo; Enable URL Rewriting**, SEO URLs still work cleanly via `/app.php/forum/...` and `/app.php/topic/...`.)*
+   * **`Yes` (Recommended for clean URLs)**: Removes `app.php` from all SEO URLs.
+     * Forum example: `https://example.com/forum/general-discussion-2/`
+     * Topic example: `https://example.com/topic/welcome-to-our-community-15/`
+     * **Apache / LiteSpeed**: Works automatically out of the box using phpBB's stock `.htaccess` (no edits required).
+     * **Nginx**: Ensure your `server {}` block includes phpBB's standard front-controller rule:
+       ```nginx
+       location / {
+           try_files $uri $uri/ /app.php?$query_string;
+       }
+       ```
+       *(For a subdirectory install such as `/forum/`, use `try_files $uri $uri/ /forum/app.php?$query_string;`.)*
 
-   #### Nginx (Domain Root)
-   Add the standard phpBB front-controller directive inside your server configuration block:
-   ```nginx
-   location / {
-       try_files $uri $uri/ /app.php?$query_string;
-   }
-   ```
+   * **`No` (Zero server configuration)**: Works on any web server even without `.htaccess` or `mod_rewrite` support by routing through `app.php`:
+     * Forum example: `https://example.com/app.php/forum/general-discussion-2/`
+     * Topic example: `https://example.com/app.php/topic/welcome-to-our-community-15/`
 
-   #### Nginx (Subdirectory, e.g. `/forum/`)
-   ```nginx
-   location /forum/ {
-       try_files $uri $uri/ /forum/app.php?$query_string;
-   }
-   ```
-
-4. Open the **Administration Control Panel (ACP)** and navigate to:  
-   **Customise** &raquo; **Manage Extensions**
-5. Locate **phpBB SEO Framework** under *Disabled Extensions* and click **Enable**.
-6. Navigate to the **Extensions** &raquo; **SEO Framework** tab in the ACP to configure your settings.
+4. Visit **ACP &raquo; Extensions &raquo; SEO Framework** to customize permalinks, titles & meta templates, and XML sitemaps.
 
 ### Upgrading from v1.3.x or Earlier
 
-1. In the ACP, navigate to **Customise** &raquo; **Manage Extensions**, find **phpBB SEO Framework**, and click **Disable** (do *not* click *Delete data*).
-2. Remove the old `ext/phpbbseo/framework/` directory (or ensure obsolete files such as `rewrite.php`, `Update/`, and `store/` are removed) and upload the new `1.4.0` files to `ext/phpbbseo/framework/`.
-3. If your root `.htaccess` (or Nginx config) previously pointed to `ext/phpbbseo/framework/rewrite.php` or contained a `# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback` block from `1.3.x`, restore it to phpBB's stock `RewriteRule ^(.*)$ app.php [QSA,L]` rule.
-4. Click **Enable** on **phpBB SEO Framework** in **Customise** &raquo; **Manage Extensions**.
-5. Purge the board cache from **ACP** &raquo; **General** &raquo; **Purge the cache**.
+1. In **ACP &raquo; Customise &raquo; Manage Extensions**, click **Disable** on **phpBB SEO Framework** (do *not* click *Delete data*).
+2. Delete the old `ext/phpbbseo/framework/` folder (to remove obsolete `1.3.x` files such as `rewrite.php`, `Update/`, and `store/`) and upload the `1.4.0` files to `ext/phpbbseo/framework/`.
+3. If your root `.htaccess` (or Nginx config) previously pointed to `ext/phpbbseo/framework/rewrite.php` or contained a `# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback` block from `1.3.x`, restore phpBB's stock `RewriteRule ^(.*)$ app.php [QSA,L]` rule.
+4. Click **Enable** on **phpBB SEO Framework**, then run **ACP &raquo; General &raquo; Purge the cache**.
 
 ---
 

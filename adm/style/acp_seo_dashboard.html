@@ -82,50 +82,6 @@
 	</div>
 </div>
 
-<!-- Web Server Rewrite Rules Helper Card -->
-<div class="pseo-card">
-	<div class="pseo-card-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-		<div style="display: flex; align-items: center; gap: 8px;">
-			<span style="font-size: 17px;">🖥️</span>
-			<h2 class="pseo-card-title">{L_SEO_WEB_SERVER_TITLE}</h2>
-		</div>
-		<div style="display: flex; align-items: center; gap: 8px;">
-			<label for="pseo_webserver_select" style="font-size: 12.5px; font-weight: 600; color: var(--pseo-color-text-muted);">{L_SEO_WEB_SERVER_SELECT}</label>
-			<select id="pseo_webserver_select" style="padding: 5px 12px; border-radius: var(--pseo-radius-md); border: 1px solid var(--pseo-color-border); font-size: 12.5px; background: var(--pseo-color-surface); color: var(--pseo-color-text-main); font-weight: 600;">
-				<option value="apache">Apache (.htaccess)</option>
-				<option value="litespeed">LiteSpeed</option>
-				<option value="nginx_root">Nginx (Root)</option>
-				<option value="nginx_sub">Nginx (Subdirectory: {BOARD_SUBDIR})</option>
-			</select>
-		</div>
-	</div>
-	<div class="pseo-card-body">
-		<div style="background: var(--pseo-color-surface-subtle); border: 1px solid var(--pseo-color-border); border-radius: var(--pseo-radius-md); padding: 14px;">
-			<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-				<div style="display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px;">
-					<span style="color: var(--pseo-color-primary); font-family: var(--pseo-font-mono);">&lt;/&gt;</span>
-					<span>{L_SEO_REWRITE_RULES_TITLE}</span>
-				</div>
-				<button type="button" id="pseo_copy_rewrite_btn" class="pseo-btn pseo-btn--secondary" style="padding: 4px 14px; font-size: 12px; font-weight: 600;">
-					{L_SEO_REWRITE_COPY}
-				</button>
-			</div>
-
-			<p id="pseo_rewrite_explain" style="margin: 0 0 10px; font-size: 12px; color: var(--pseo-color-text-muted); line-height: 1.5;">
-				{L_SEO_REWRITE_APACHE_EXPLAIN}
-			</p>
-
-			<textarea id="pseo_rewrite_textarea" readonly="readonly" rows="6" class="pseo-input-text" style="width: 100%; font-family: var(--pseo-font-mono); font-size: 12px; background: #0f172a; color: #f8fafc; border-radius: var(--pseo-radius-md); resize: vertical; padding: 10px 14px; line-height: 1.5; border: 1px solid #1e293b;">{REWRITE_APACHE}</textarea>
-
-			<!-- Hidden templates for live server switching -->
-			<div id="pseo_raw_apache" style="display: none;" data-explain="{L_SEO_REWRITE_APACHE_EXPLAIN}">{REWRITE_APACHE}</div>
-			<div id="pseo_raw_litespeed" style="display: none;" data-explain="{L_SEO_REWRITE_APACHE_EXPLAIN}">{REWRITE_APACHE}</div>
-			<div id="pseo_raw_nginx_root" style="display: none;" data-explain="{L_SEO_REWRITE_NGINX_ROOT_EXPLAIN}">{REWRITE_NGINX_ROOT}</div>
-			<div id="pseo_raw_nginx_sub" style="display: none;" data-explain="{L_SEO_REWRITE_NGINX_SUB_EXPLAIN}">{REWRITE_NGINX_SUB}</div>
-		</div>
-	</div>
-</div>
-
 <!-- XML Sitemap Status & Quick Test -->
 <div class="pseo-card">
 	<div class="pseo-card-header">
@@ -200,51 +156,5 @@
 		</div>
 	</div>
 </div>
-
-<script>
-(function() {
-	var select = document.getElementById('pseo_webserver_select');
-	var textarea = document.getElementById('pseo_rewrite_textarea');
-	var explain = document.getElementById('pseo_rewrite_explain');
-	var copyBtn = document.getElementById('pseo_copy_rewrite_btn');
-
-	if (!select || !textarea) return;
-
-	select.addEventListener('change', function() {
-		var val = select.value;
-		var rawEl = document.getElementById('pseo_raw_' + val);
-		if (rawEl) {
-			textarea.value = rawEl.textContent.trim();
-			if (explain && rawEl.getAttribute('data-explain')) {
-				explain.textContent = rawEl.getAttribute('data-explain');
-			}
-		}
-	});
-
-	if (copyBtn) {
-		copyBtn.addEventListener('click', function() {
-			textarea.select();
-			try {
-				if (navigator.clipboard && navigator.clipboard.writeText) {
-					navigator.clipboard.writeText(textarea.value);
-				} else {
-					document.execCommand('copy');
-				}
-				var origText = copyBtn.textContent;
-				copyBtn.textContent = '{L_SEO_REWRITE_COPIED}';
-				copyBtn.style.background = 'var(--pseo-color-success)';
-				copyBtn.style.color = '#ffffff';
-				setTimeout(function() {
-					copyBtn.textContent = origText;
-					copyBtn.style.background = '';
-					copyBtn.style.color = '';
-				}, 2000);
-			} catch (e) {
-				// fallback silent
-			}
-		});
-	}
-})();
-</script>
 
 <!-- INCLUDE @phpbbseo_framework/acp_seo_footer.html -->
