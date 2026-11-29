@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace phpbbseo\framework\Metadata;
 
-use phpbbseo\framework\Configuration\ConfigurationProvider;
-use phpbb\user;
+use phpbb\auth\auth;
+use phpbb\content_visibility;
 use phpbb\db\driver\driver_interface;
+use phpbb\user;
+use phpbbseo\framework\Configuration\ConfigurationProvider;
 
 /**
  * Authoritative metadata resolution engine for Home, Forum, Topic, and Member Profile.
@@ -17,7 +19,9 @@ class MetadataResolver
         private readonly MetadataPatternRenderer $patternRenderer,
         private readonly PlainTextNormalizer $normalizer,
         private readonly user $user,
-        private readonly ?driver_interface $db = null
+        private readonly ?driver_interface $db = null,
+        private readonly ?auth $auth = null,
+        private readonly ?content_visibility $contentVisibility = null
     ) {}
 
     /**
@@ -75,6 +79,10 @@ class MetadataResolver
 
     private function resolveGroup(MetadataContext $context, array $globalTokens, string $pageLabel, int $maxDescLen): MetadataResult
     {
+        if ($this->auth !== null && !$this->auth->acl_gets('u_viewprofile', 'a_user', 'a_useradd', 'a_userdel')) {
+            return new MetadataResult($globalTokens['board_name'], '');
+        }
+
         $titlePattern = (string) $this->configProvider->get('seo_meta_group_title', '{group_name} - {board_name}');
         $groupName = (string) ($context->entityData['group_name'] ?? '');
         if ($groupName === '' && $context->resourceId > 0 && $this->db !== null) {
@@ -83,11 +91,33 @@ class MetadataResolver
             $row = $this->db->sql_fetchrow($result);
             $this->db->sql_freeresult($result);
             if ($row) {
+                $groupType = (int) ($row['group_type'] ?? 0);
+                $hiddenConst = defined('GROUP_HIDDEN') ? GROUP_HIDDEN : 2;
+                $isHidden = ($groupType === $hiddenConst);
+                $canViewHidden = !$isHidden || ($this->auth !== null && ($this->auth->acl_gets('a_group', 'a_groupadd', 'a_groupdel')));
+                if (!$canViewHidden && $this->db !== null && !empty($this->user->data['user_id']) && (int) $this->user->data['user_id'] !== ANONYMOUS) {
+                    $ugSql = 'SELECT user_id FROM ' . USER_GROUP_TABLE . '
+                        WHERE group_id = ' . (int) $context->resourceId . '
+                            AND user_id = ' . (int) $this->user->data['user_id'] . '
+                            AND user_pending = 0';
+                    $ugRes = $this->db->sql_query_limit($ugSql, 1);
+                    $canViewHidden = (bool) $this->db->sql_fetchrow($ugRes);
+                    $this->db->sql_freeresult($ugRes);
+                }
+
+                if (!$canViewHidden) {
+                    return new MetadataResult($globalTokens['board_name'], '');
+                }
+
                 $groupName = (string) ($row['group_name'] ?? '');
                 if (isset($this->user->lang['G_' . $groupName])) {
                     $groupName = $this->user->lang['G_' . $groupName];
                 }
             }
+        }
+
+        if ($groupName === '') {
+            return new MetadataResult($globalTokens['board_name'], '');
         }
 
         $groupTokens = array_merge($globalTokens, [
@@ -138,21 +168,25 @@ class MetadataResolver
 
         $title = $this->normalizer->normalize($this->patternRenderer->render($titlePattern, $topicTokens, $context->pageNumber, $pageLabel), 0);
 
-        // Fetch first-post content: Prefer data already present in context
+        // Fetch first-post content: Prefer data already present in context; require visibility & f_read on DB fallback
         $postText = (string) ($context->entityData['post_text'] ?? '');
+        $forumId = (int) ($context->entityData['forum_id'] ?? 0);
         if ($postText === '' && $context->resourceId > 0 && $this->db !== null) {
-            $firstPostId = (int) ($context->entityData['topic_first_post_id'] ?? 0);
-            if ($firstPostId > 0) {
-                $sql = 'SELECT post_text FROM ' . POSTS_TABLE . ' WHERE post_id = ' . (int) $firstPostId;
-            } else {
-                $sql = 'SELECT post_text FROM ' . POSTS_TABLE . ' WHERE topic_id = ' . (int) $context->resourceId . ' ORDER BY post_id ASC';
-            }
-            $result = $this->db->sql_query_limit($sql, 1);
-            $row = $this->db->sql_fetchrow($result);
-            $this->db->sql_freeresult($result);
+            $allowed = ($this->auth === null || ($forumId > 0 && $this->auth->acl_get('f_read', $forumId)));
+            if ($allowed) {
+                $firstPostId = (int) ($context->entityData['topic_first_post_id'] ?? 0);
+                if ($firstPostId > 0) {
+                    $sql = 'SELECT post_text FROM ' . POSTS_TABLE . ' WHERE post_id = ' . (int) $firstPostId . ' AND post_visibility = 1';
+                } else {
+                    $sql = 'SELECT post_text FROM ' . POSTS_TABLE . ' WHERE topic_id = ' . (int) $context->resourceId . ' AND post_visibility = 1 ORDER BY post_id ASC';
+                }
+                $result = $this->db->sql_query_limit($sql, 1);
+                $row = $this->db->sql_fetchrow($result);
+                $this->db->sql_freeresult($result);
 
-            if ($row && !empty($row['post_text'])) {
-                $postText = (string) $row['post_text'];
+                if ($row && !empty($row['post_text'])) {
+                    $postText = (string) $row['post_text'];
+                }
             }
         }
 
@@ -163,6 +197,10 @@ class MetadataResolver
 
     private function resolveMember(MetadataContext $context, array $globalTokens, string $pageLabel, int $maxDescLen): MetadataResult
     {
+        if ($this->auth !== null && !$this->auth->acl_gets('u_viewprofile', 'a_user', 'a_useradd', 'a_userdel')) {
+            return new MetadataResult($globalTokens['board_name'], '');
+        }
+
         $titlePattern = (string) $this->configProvider->get('seo_meta_member_title', '{username} - {board_name}');
         $username = (string) ($context->entityData['username'] ?? '');
         $userSig = (string) ($context->entityData['user_sig'] ?? '');
@@ -177,6 +215,10 @@ class MetadataResolver
                 $username = (string) ($row['username'] ?? '');
                 $userSig = (string) ($row['user_sig'] ?? '');
             }
+        }
+
+        if ($username === '') {
+            return new MetadataResult($globalTokens['board_name'], '');
         }
 
         $memberTokens = array_merge($globalTokens, [

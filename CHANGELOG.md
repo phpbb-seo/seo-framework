@@ -5,6 +5,30 @@ All notable changes to the **phpBB SEO Framework** project will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-11-29
+
+### Changed
+- **Native Symfony Routing via `app.php` (Zero Core / `.htaccess` Modifications)**:
+  - Replaced the standalone `rewrite.php` front controller and `store/compiled_routes.php` file-cache with native Symfony routing (`Routing/DynamicRouteLoader`) and controllers (`ForumController`, `TopicController`, `MemberController`, `LegacyRedirectController`).
+  - Route compilation now stores data in phpBB's native cache service rather than writing inside `ext/phpbbseo/framework/`.
+  - `SafeUninstallManager` is now strictly read-only (displays Apache/Nginx fallback rules for manual copy without editing `.htaccess` on enable/disable).
+  - Removed the bundled `UpdateChecker` (`Update/`) in favor of phpBB's native `composer.json` `version-check` metadata.
+
+### Security
+- **Topic Title XSS Fix**: Escaped resolved titles via `utf8_htmlspecialchars()` in `MetadataListener` for both `PAGE_TITLE` and `page_title` event data.
+- **Strict Permission & Visibility Enforcement on Slugs and Metadata**:
+  - `SlugRepository::fetchSlugsBatch()` and `MemberController`/`ForumController`/`TopicController` enforce `f_read`, topic/post visibility (`m_approve`), forum password access (`FORUMS_ACCESS_TABLE`), `u_viewprofile`, and `GROUP_HIDDEN` checks before disclosing any slug or redirecting.
+  - `SitemapRepository` excludes global announcements belonging to restricted forums (`OR (t.topic_type = 3 AND t.forum_id = 0)`).
+  - `MetadataResolver::resolveGroup()` enforces `u_viewprofile` ACL checks before resolving group titles.
+  - `MigrationRedirector` redirects to plain `viewtopic.php` / `viewforum.php` URLs on `core.common` (pre-session) without exposing private slugs.
+
+### Fixed
+- **PostgreSQL Compatibility**: Replaced MySQL/SQLite-only `REPLACE INTO` in `SlugRepository` with portable `DELETE` + `INSERT` inside a database transaction, and stripped 4-byte supplementary UTF-8 characters (`U+10000`–`U+10FFFF`) for 3-byte MySQL `utf8` columns.
+- **Symfony Controller Head Metadata Injection**: Added `core.viewforum_modify_page_title` / `core.viewtopic_modify_page_title` dispatches and `core.controller_helper_render_response` handling in `MetadataListener` so SEO titles, descriptions, canonicals, and Pro Social/Schema tags render cleanly on Symfony routes.
+- **Language & Template Compliance**: Moved footer attribution to `language/en/seo_common.php`, added `SEO_ERR_INVALID_CHARS`, fixed ACP mobile horizontal overflow, and updated `sitemap_xsl.xml` to a proper template under `styles/all/template/`.
+
+---
+
 ## [1.3.2] - 2026-11-14
 
 ### Fixed

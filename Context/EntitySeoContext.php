@@ -29,9 +29,21 @@ class EntitySeoContext
     /** @var array<int, array{topic_id: int, forum_id: int, prev_posts: int}|null> */
     private array $postPositions = [];
 
+    private bool $canonicalCheckedByController = false;
+
     public function __construct(
         private readonly ?SlugRepository $slugRepository = null
     ) {}
+
+    public function markCanonicalCheckedByController(): void
+    {
+        $this->canonicalCheckedByController = true;
+    }
+
+    public function isCanonicalCheckedByController(): bool
+    {
+        return $this->canonicalCheckedByController;
+    }
 
     /**
      * Batch inject post_id => topic_id mappings.

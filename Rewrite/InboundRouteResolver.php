@@ -28,6 +28,12 @@ class InboundRouteResolver
             $path = '/' . ltrim(substr($path, strlen($boardPath)), '/');
         }
 
+        // Strip phpBB front controller prefix (/app.php) when enable_mod_rewrite is 0
+        $path = (string) preg_replace('#^/app\.[a-z0-9]+(?=/|$)#i', '', $path);
+        if ($path === '') {
+            $path = '/';
+        }
+
         // Normalize malformed query parameters attached via /& or /&amp;
         if (preg_match('~^(/.*?)/(?:&amp;|&).*$~i', $path, $ampMatches)) {
             $path = $ampMatches[1] . '/';

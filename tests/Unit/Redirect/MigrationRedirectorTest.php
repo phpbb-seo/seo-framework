@@ -808,19 +808,19 @@ class MigrationRedirectorTest extends TestCase
         $environments = [
             'root' => [
                 'script_path'   => '/',
-                'expected_base' => 'https://example.com/topic/my-test-topic-100/',
+                'expected_base' => 'https://example.com/viewtopic.php?t=100',
             ],
             'subdirectory' => [
                 'script_path'   => '/phpbb/',
-                'expected_base' => 'https://example.com/phpbb/topic/my-test-topic-100/',
+                'expected_base' => 'https://example.com/phpbb/viewtopic.php?t=100',
             ],
             'nested' => [
                 'script_path'   => '/community/forum/',
-                'expected_base' => 'https://example.com/community/forum/topic/my-test-topic-100/',
+                'expected_base' => 'https://example.com/community/forum/viewtopic.php?t=100',
             ],
             'forum_subfolder' => [
                 'script_path'   => '/forum/',
-                'expected_base' => 'https://example.com/forum/topic/my-test-topic-100/',
+                'expected_base' => 'https://example.com/forum/viewtopic.php?t=100',
             ],
         ];
 
@@ -903,9 +903,9 @@ class MigrationRedirectorTest extends TestCase
 
             $this->assertSame(301, $redirector->getLastStatusCode(), "[$platformName forum migration] HTTP status must be 301");
             $this->assertSame(
-                'https://example.com/forum/forum/general-2/',
+                'https://example.com/forum/viewforum.php?f=2',
                 $redirector->getLastRedirectUrl(),
-                "[$platformName forum migration] Expected https://example.com/forum/forum/general-2/ (board path + preset path)"
+                "[$platformName forum migration] Must send plain native viewforum.php URL cleanly before session auth"
             );
         }
         unset($GLOBALS['test_board_url']);

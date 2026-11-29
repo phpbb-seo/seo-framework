@@ -12,6 +12,7 @@ use phpbbseo\framework\Context\RequestContextFactory;
 use phpbb\template\template;
 use phpbb\config\config;
 use phpbb\request\request_interface;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Event listener that intercepts phpBB page header generation and injects
@@ -20,6 +21,13 @@ use phpbb\request\request_interface;
 class MetadataListener implements EventSubscriberInterface
 {
     private array $entityContextData = [];
+
+    /**
+     * Pending head metadata to inject on Symfony controller responses or legacy output buffers.
+     *
+     * @var array{title: string, desc: ?string, canonical: ?string}|null
+     */
+    private ?array $pendingHeadMetadata = null;
 
     public function __construct(
         private readonly ConfigurationProvider $configProvider,
@@ -40,6 +48,7 @@ class MetadataListener implements EventSubscriberInterface
             'core.memberlist_modify_view_profile_template_vars' => 'onMemberlistViewProfileVars',
             'core.page_header'                                  => 'onPageHeader',
             'core.page_header_after'                            => 'onPageHeaderAfter',
+            'core.controller_helper_render_response'            => ['onControllerRenderResponse', -100],
         ];
     }
 
@@ -78,7 +87,7 @@ class MetadataListener implements EventSubscriberInterface
 
     public function onMemberlistViewProfile(\phpbb\event\data $event): void
     {
-        $userData = $event['data'] ?? [];
+        $userData = $event['member'] ?? $event['data'] ?? [];
         if (!empty($userData)) {
             $this->entityContextData = [
                 'type'     => 'member',
@@ -92,7 +101,7 @@ class MetadataListener implements EventSubscriberInterface
     public function onMemberlistViewProfileVars(\phpbb\event\data $event): void
     {
         $userId = (int) ($event['user_id'] ?? 0);
-        if ($userId > 0) {
+        if ($userId > 0 && empty($this->entityContextData['username'])) {
             $this->entityContextData = [
                 'type'     => 'member',
                 'id'       => $userId,
@@ -120,12 +129,13 @@ class MetadataListener implements EventSubscriberInterface
 
             $result = $this->resolver->resolve($context);
 
-            // Update phpBB page_title event data
-            $event['page_title'] = $result->title;
+            // The resolved title is decoded plain text; core and prosilver print PAGE_TITLE as-is
+            $escapedTitle = utf8_htmlspecialchars($result->title);
+            $event['page_title'] = $escapedTitle;
 
             // Assign template variables
             $this->template->assign_vars([
-                'PAGE_TITLE'             => $result->title,
+                'PAGE_TITLE'             => $escapedTitle,
                 'S_SEO_META_DESCRIPTION' => $result->hasDescription(),
                 'SEO_META_DESCRIPTION'   => utf8_htmlspecialchars($result->description),
             ]);
@@ -140,66 +150,21 @@ class MetadataListener implements EventSubscriberInterface
                 $canonicalUrl = $this->canonicalResolver->resolve($reqContext);
             }
 
-            $finalEscapedTitle = utf8_htmlspecialchars($result->title);
+            $finalEscapedTitle = $escapedTitle;
             $finalEscapedDesc = $result->hasDescription() ? utf8_htmlspecialchars($result->description) : null;
-            $finalEscapedCanonical = ($canonicalUrl !== null && $canonicalUrl !== '') ? utf8_htmlspecialchars($canonicalUrl) : null;
+            $finalEscapedCanonical = ($canonicalUrl !== null && $canonicalUrl !== '')
+                ? utf8_htmlspecialchars(html_entity_decode($canonicalUrl, ENT_QUOTES, 'UTF-8'))
+                : null;
 
-            // Register clean output buffer filter to structure branded SEO metadata in <head>
-            ob_start(function ($buffer) use ($finalEscapedTitle, $finalEscapedDesc, $finalEscapedCanonical) {
-                // Extract any application/ld+json script block if present (e.g. from Pro Schema)
-                $jsonLdBlock = null;
-                if (preg_match('#\s*(<script\s+type=["\']application/ld\+json["\']>.*?</script>)\s*#si', $buffer, $jsonMatches)) {
-                    $jsonLdBlock = trim($jsonMatches[1]);
-                    // Remove the standalone script block from the original location
-                    $buffer = str_replace($jsonMatches[0], "\n", $buffer);
-                }
+            $this->pendingHeadMetadata = [
+                'title'     => $finalEscapedTitle,
+                'desc'      => $finalEscapedDesc,
+                'canonical' => $finalEscapedCanonical,
+            ];
 
-                // Extract any Social SEO tags block if present (e.g. from Pro Social)
-                $socialBlock = null;
-                if (preg_match('#\s*(<!-- Social SEO by phpBB SEO Pro -->.*?<!-- /Social SEO by phpBB SEO Pro -->)\s*#si', $buffer, $socialMatches)) {
-                    $socialBlock = trim($socialMatches[1]);
-                    $buffer = str_replace($socialMatches[0], "\n", $buffer);
-                }
-
-                // Strip any existing/template-rendered canonical tags to prevent duplicate <link rel="canonical"> tags
-                if ($finalEscapedCanonical !== null && $finalEscapedCanonical !== '') {
-                    $buffer = preg_replace('#\s*<link\b(?=[^>]*\brel=["\']canonical["\'])[^>]*>\s*#si', "\n", $buffer);
-                }
-
-                // Strip any existing/template-rendered description tags to prevent duplicate <meta name="description"> tags
-                if ($finalEscapedDesc !== null && $finalEscapedDesc !== '') {
-                    $buffer = preg_replace('#\s*<meta\b(?=[^>]*\bname=["\']description["\'])[^>]*>\s*#si', "\n", $buffer);
-                }
-
-                return preg_replace_callback('#<title>(.*?)</title>#si', function ($matches) use ($finalEscapedTitle, $finalEscapedDesc, $finalEscapedCanonical, $jsonLdBlock, $socialBlock) {
-                    $prefix = '';
-                    if (preg_match('#^(\(\d+\)\s*)#u', trim($matches[1]), $pMatch)) {
-                        $prefix = $pMatch[1];
-                    }
-
-                    $lines = [];
-                    $lines[] = '<!-- Search Engine Optimization by phpBB SEO Framework - https://www.phpbbseo.com/ -->';
-                    $lines[] = '';
-                    $lines[] = '<title>' . $prefix . $finalEscapedTitle . '</title>';
-                    if ($finalEscapedDesc !== null && $finalEscapedDesc !== '') {
-                        $lines[] = '<meta name="description" content="' . $finalEscapedDesc . '" />';
-                    }
-                    if ($finalEscapedCanonical !== null && $finalEscapedCanonical !== '') {
-                        $lines[] = '<link rel="canonical" href="' . $finalEscapedCanonical . '" />';
-                    }
-                    if ($socialBlock !== null && $socialBlock !== '') {
-                        $lines[] = '';
-                        $lines[] = $socialBlock;
-                    }
-                    if ($jsonLdBlock !== null && $jsonLdBlock !== '') {
-                        $lines[] = '';
-                        $lines[] = $jsonLdBlock;
-                    }
-                    $lines[] = '';
-                    $lines[] = '<!-- /phpBB SEO Framework -->';
-
-                    return implode("\n", $lines);
-                }, $buffer, 1);
+            // Fallback output buffer filter for legacy non-controller pages (e.g. index.php)
+            ob_start(function (string $buffer): string {
+                return $this->consumePendingHeadRewrite($buffer);
             });
         } catch (\Throwable) {
             // Fail-safe: Never break page header on metadata exception
@@ -209,6 +174,100 @@ class MetadataListener implements EventSubscriberInterface
     public function onPageHeaderAfter(\phpbb\event\data $event): void
     {
         // Re-affirm PAGE_TITLE if assigned
+    }
+
+    /**
+     * Rewrites the HTML <head> section directly on Symfony controller responses
+     * (which buffer via template::assign_display() rather than echoing to ob_start).
+     */
+    public function onControllerRenderResponse(\phpbb\event\data $event): void
+    {
+        if ($this->pendingHeadMetadata === null) {
+            return;
+        }
+
+        $response = $event['response'] ?? null;
+        if (!$response instanceof Response) {
+            return;
+        }
+
+        $content = $response->getContent();
+        if (is_string($content) && $content !== '') {
+            $response->setContent($this->consumePendingHeadRewrite($content));
+        }
+    }
+
+    private function consumePendingHeadRewrite(string $buffer): string
+    {
+        if ($this->pendingHeadMetadata === null || $buffer === '' || stripos($buffer, '<title>') === false) {
+            return $buffer;
+        }
+
+        $meta = $this->pendingHeadMetadata;
+        $this->pendingHeadMetadata = null;
+
+        return $this->rewriteHeadHtml($buffer, $meta['title'], $meta['desc'], $meta['canonical']);
+    }
+
+    private function rewriteHeadHtml(
+        string $buffer,
+        string $finalEscapedTitle,
+        ?string $finalEscapedDesc,
+        ?string $finalEscapedCanonical
+    ): string {
+        // Extract any application/ld+json script block if present (e.g. from Pro Schema)
+        $jsonLdBlock = null;
+        if (preg_match('#\s*(<script\s+type=["\']application/ld\+json["\']>.*?</script>)\s*#si', $buffer, $jsonMatches)) {
+            $jsonLdBlock = trim($jsonMatches[1]);
+            $buffer = str_replace($jsonMatches[0], "\n", $buffer);
+        }
+
+        // Extract any Social SEO tags block if present (e.g. from Pro Social)
+        $socialBlock = null;
+        if (preg_match('#\s*(<!-- Social SEO by phpBB SEO Pro -->.*?<!-- /Social SEO by phpBB SEO Pro -->)\s*#si', $buffer, $socialMatches)) {
+            $socialBlock = trim($socialMatches[1]);
+            $buffer = str_replace($socialMatches[0], "\n", $buffer);
+        }
+
+        // Strip any existing/template-rendered canonical tags to prevent duplicate <link rel="canonical"> tags
+        if ($finalEscapedCanonical !== null && $finalEscapedCanonical !== '') {
+            $buffer = preg_replace('#\s*<link\b(?=[^>]*\brel=["\']canonical["\'])[^>]*>\s*#si', "\n", $buffer);
+        }
+
+        // Strip any existing/template-rendered description tags to prevent duplicate <meta name="description"> tags
+        if ($finalEscapedDesc !== null && $finalEscapedDesc !== '') {
+            $buffer = preg_replace('#\s*<meta\b(?=[^>]*\bname=["\']description["\'])[^>]*>\s*#si', "\n", $buffer);
+        }
+
+        return (string) preg_replace_callback('#<title>(.*?)</title>#si', function ($matches) use ($finalEscapedTitle, $finalEscapedDesc, $finalEscapedCanonical, $jsonLdBlock, $socialBlock) {
+            $prefix = '';
+            if (preg_match('#^(\(\d+\)\s*)#u', trim($matches[1]), $pMatch)) {
+                $prefix = $pMatch[1];
+            }
+
+            $lines = [];
+            $lines[] = '<!-- Search Engine Optimization by phpBB SEO Framework - https://www.phpbbseo.com/ -->';
+            $lines[] = '';
+            $lines[] = '<title>' . $prefix . $finalEscapedTitle . '</title>';
+            if ($finalEscapedDesc !== null && $finalEscapedDesc !== '') {
+                $lines[] = '<meta name="description" content="' . $finalEscapedDesc . '" />';
+            }
+            if ($finalEscapedCanonical !== null && $finalEscapedCanonical !== '') {
+                $lines[] = '<link rel="canonical" href="' . $finalEscapedCanonical . '" />';
+            }
+            if ($socialBlock !== null && $socialBlock !== '') {
+                $lines[] = '';
+                $lines[] = $socialBlock;
+            }
+            if ($jsonLdBlock !== null && $jsonLdBlock !== '') {
+                $lines[] = '';
+                $lines[] = $jsonLdBlock;
+            }
+            $lines[] = '';
+            $lines[] = '<!-- /phpBB SEO Framework -->';
+
+            return implode("\n", $lines);
+        }, $buffer, 1);
     }
 
     private function buildMetadataContext(): ?MetadataContext
@@ -226,16 +285,8 @@ class MetadataListener implements EventSubscriberInterface
             return new MetadataContext($type, $id, $this->entityContextData, $pageNumber, $boardName, $siteDesc);
         }
 
-        // Check if member profile page
+        // Check if group page (protected inside MetadataResolver via ACL/hidden-group check)
         $mode = (string) $this->request->variable('mode', '', false, request_interface::GET);
-        if ($mode === 'viewprofile') {
-            $userId = (int) $this->request->variable('u', 0, false, request_interface::GET);
-            if ($userId > 0) {
-                return new MetadataContext('member', $userId, ['user_id' => $userId], $pageNumber, $boardName, $siteDesc);
-            }
-        }
-
-        // Check if group page
         if ($mode === 'group') {
             $groupId = (int) $this->request->variable('g', 0, false, request_interface::GET);
             if ($groupId > 0) {

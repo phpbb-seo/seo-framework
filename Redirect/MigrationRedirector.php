@@ -590,48 +590,19 @@ class MigrationRedirector implements EventSubscriberInterface
             $start = 0;
         }
 
-        if ($this->configProvider->isRewriteEnabled()) {
-            $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$targetId]);
-            if (!empty($topicSlugs)) {
-                $this->entityContext->setTopics($topicSlugs);
-            }
-            $seoUrl = $this->urlResolver->resolve('viewtopic.php', [
-                't'     => $targetId,
-                'start' => $start,
-            ]);
-            if ($seoUrl !== null) {
-                return $this->absoluteUrl($seoUrl);
-            }
-        }
-
         $params = ['t' => $targetId];
         if ($start > 0) {
             $params['start'] = $start;
         }
 
+        // Send plain native URL here: MigrationRedirector runs on core.common before session/auth,
+        // so emitting slugs before permission checks would expose private topic/forum/user titles.
         $nativeUrl = $this->appendSid($this->rootPath . 'viewtopic.' . $this->phpExt, $params);
         return $this->absoluteUrl($nativeUrl);
     }
 
     private function buildPostUrl(int $targetId): string
     {
-        if ($this->configProvider->isRewriteEnabled()) {
-            $batchData = $this->slugRepository->fetchPostTopicDataBatch([$targetId]);
-            if (!empty($batchData['mappings'])) {
-                $this->entityContext->setPostToTopic($batchData['mappings']);
-                $this->entityContext->setPostPositions($batchData['positions']);
-
-                $topicId = $batchData['mappings'][$targetId];
-                $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
-                $this->entityContext->setTopics($topicSlugs);
-
-                $seoUrl = $this->urlResolver->resolve('viewtopic.php', ['p' => $targetId]);
-                if ($seoUrl !== null) {
-                    return $this->absoluteUrl($seoUrl);
-                }
-            }
-        }
-
         $nativeUrl = $this->appendSid($this->rootPath . 'viewtopic.' . $this->phpExt, ['p' => $targetId]) . '#p' . $targetId;
         return $this->absoluteUrl($nativeUrl);
     }
@@ -653,20 +624,6 @@ class MigrationRedirector implements EventSubscriberInterface
             $start = 0;
         }
 
-        if ($this->configProvider->isRewriteEnabled()) {
-            $forumSlugs = $this->slugRepository->fetchSlugsBatch('forum', [$targetId]);
-            if (!empty($forumSlugs)) {
-                $this->entityContext->setForums($forumSlugs);
-            }
-            $seoUrl = $this->urlResolver->resolve('viewforum.php', [
-                'f'     => $targetId,
-                'start' => $start,
-            ]);
-            if ($seoUrl !== null) {
-                return $this->absoluteUrl($seoUrl);
-            }
-        }
-
         $params = ['f' => $targetId];
         if ($start > 0) {
             $params['start'] = $start;
@@ -678,20 +635,6 @@ class MigrationRedirector implements EventSubscriberInterface
 
     private function buildUserUrl(int $targetId): string
     {
-        if ($this->configProvider->isRewriteEnabled()) {
-            $userSlugs = $this->slugRepository->fetchSlugsBatch('member', [$targetId]);
-            if (!empty($userSlugs)) {
-                $this->entityContext->setMembers($userSlugs);
-            }
-            $seoUrl = $this->urlResolver->resolve('memberlist.php', [
-                'mode' => 'viewprofile',
-                'u'    => $targetId,
-            ]);
-            if ($seoUrl !== null) {
-                return $this->absoluteUrl($seoUrl);
-            }
-        }
-
         $nativeUrl = $this->appendSid($this->rootPath . 'memberlist.' . $this->phpExt, [
             'mode' => 'viewprofile',
             'u'    => $targetId,
@@ -700,19 +643,16 @@ class MigrationRedirector implements EventSubscriberInterface
     }
 
     /**
-     * Safely constructs URLs using append_sid or standard query formatting when offline/testing
+     * Safely constructs URLs using unescaped '&' separators (safe for HTTP Location headers).
      */
     private function appendSid(string $url, array $params = []): string
     {
-        if (function_exists('append_sid')) {
-            return append_sid($url, $params);
-        }
-
+        $cleanUrl = preg_replace('#^(?:\./|\.\./)+#', '', $url) ?? $url;
         if (!empty($params)) {
-            $url .= (str_contains($url, '?') ? '&' : '?') . http_build_query($params);
+            $cleanUrl .= (str_contains($cleanUrl, '?') ? '&' : '?') . http_build_query($params, '', '&');
         }
 
-        return $url;
+        return $cleanUrl;
     }
 
     /**

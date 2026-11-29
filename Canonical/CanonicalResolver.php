@@ -26,7 +26,8 @@ class CanonicalResolver
         private readonly PermalinkRewriteProfile $permalinkProfile,
         private readonly InboundRouteResolver $inboundResolver,
         private readonly ConfigurationProvider $configProvider,
-        private readonly PaginationResolver $paginationResolver
+        private readonly PaginationResolver $paginationResolver,
+        private readonly string $phpExt = 'php'
     ) {}
 
     /**
@@ -61,20 +62,37 @@ class CanonicalResolver
      */
     private function generateCanonicalForRoute(object $route, RequestContext $context): ?string
     {
+        $query = [];
+        if ($context->query !== '') {
+            $cleanQueryStr = $context->query;
+            while (str_contains($cleanQueryStr, '&amp;')) {
+                $cleanQueryStr = str_replace('&amp;', '&', $cleanQueryStr);
+            }
+            parse_str($cleanQueryStr, $query);
+        }
+        $startVal = $query['start'] ?? ($query['amp;start'] ?? null);
+        $queryStart = ($startVal !== null && is_numeric($startVal)) ? max(0, (int) $startVal) : 0;
+
         switch ($route->resource) {
             case 'topic':
+                $postsPerPage = (int) $this->configProvider->get('posts_per_page', '20');
                 if ($route->page !== null && $route->page > 1) {
-                    $postsPerPage = (int) $this->configProvider->get('posts_per_page', '20');
                     $start = $this->paginationResolver->pageToStart($route->page, $postsPerPage);
                     return $this->permalinkProfile->generateTopicPageUrl($route->id, $start, $postsPerPage);
+                }
+                if ($route->page === null && $queryStart > 0) {
+                    return $this->permalinkProfile->generateTopicPageUrl($route->id, $queryStart, $postsPerPage);
                 }
                 return $this->permalinkProfile->generateTopicUrl($route->id);
 
             case 'forum':
+                $topicsPerPage = (int) $this->configProvider->get('topics_per_page', '50');
                 if ($route->page !== null && $route->page > 1) {
-                    $topicsPerPage = (int) $this->configProvider->get('topics_per_page', '50');
                     $start = $this->paginationResolver->pageToStart($route->page, $topicsPerPage);
                     return $this->permalinkProfile->generateForumPageUrl($route->id, $start, $topicsPerPage);
+                }
+                if ($route->page === null && $queryStart > 0) {
+                    return $this->permalinkProfile->generateForumPageUrl($route->id, $queryStart, $topicsPerPage);
                 }
                 return $this->permalinkProfile->generateForumUrl($route->id);
 
@@ -82,7 +100,11 @@ class CanonicalResolver
                 return $this->permalinkProfile->generateMemberUrl($route->id);
 
             case 'group':
-                return $this->permalinkProfile->generateGroupUrl($route->id);
+                $groupUrl = $this->permalinkProfile->generateGroupUrl($route->id);
+                if ($groupUrl !== null && $queryStart > 0) {
+                    $groupUrl .= (str_contains($groupUrl, '?') ? '&' : '?') . 'start=' . $queryStart;
+                }
+                return $groupUrl;
 
             case 'post':
                 $pos = $this->permalinkProfile->getEntityContext()->getPostPosition($route->id);
@@ -204,7 +226,13 @@ class CanonicalResolver
                 $gVal = $query['g'] ?? ($query['amp;g'] ?? null);
                 $groupId = ($gVal !== null && is_numeric($gVal)) ? (int) $gVal : null;
                 if ($groupId !== null && $groupId > 0 && $mode === 'group') {
-                    return $this->permalinkProfile->generateGroupUrl($groupId);
+                    $groupUrl = $this->permalinkProfile->generateGroupUrl($groupId);
+                    $startVal = $query['start'] ?? ($query['amp;start'] ?? null);
+                    $queryStart = ($startVal !== null && is_numeric($startVal)) ? max(0, (int) $startVal) : 0;
+                    if ($groupUrl !== null && $queryStart > 0) {
+                        $groupUrl .= (str_contains($groupUrl, '?') ? '&' : '?') . 'start=' . $queryStart;
+                    }
+                    return $groupUrl;
                 }
                 return null;
         }
@@ -213,18 +241,24 @@ class CanonicalResolver
     }
 
     /**
-     * Converts a board-relative SEO path into a root-relative path by prefixing the board path.
+     * Converts a board-relative SEO path into a root-relative path by prefixing the board path
+     * and app.php when phpBB's enable_mod_rewrite is disabled.
      */
     private function toRootRelative(string $seoPath): string
     {
+        $cleanSeoPath = ltrim($seoPath, '/');
+        if ($cleanSeoPath !== '' && !$this->configProvider->isModRewriteEnabled()) {
+            $cleanSeoPath = 'app.' . $this->phpExt . '/' . $cleanSeoPath;
+        }
+
         $boardUrl = function_exists('generate_board_url') ? generate_board_url() : '';
         $scriptPath = (string) parse_url($boardUrl, PHP_URL_PATH);
         $boardPath = '/' . trim($scriptPath, '/');
         if ($boardPath !== '/' && $boardPath !== '') {
-            return $boardPath . '/' . ltrim($seoPath, '/');
+            return $boardPath . '/' . $cleanSeoPath;
         }
 
-        return '/' . ltrim($seoPath, '/');
+        return '/' . $cleanSeoPath;
     }
 
     /**

@@ -72,6 +72,10 @@ class DefaultSlugGenerator implements SlugGeneratorInterface
             $text = mb_strtolower($text, 'UTF-8');
         }
 
+        // Strip 4-byte UTF-8 supplementary plane characters (U+10000 - U+10FFFF)
+        // for MySQL utf8mb3 compatibility before persisting slugs
+        $text = preg_replace('/[\x{10000}-\x{10FFFF}]+/u', $this->options->separator, $text) ?? $text;
+
         // 5. Replace unallowed characters (keep letters, marks, numbers from any language)
         // \p{L} = letters, \p{M} = marks, \p{N} = numbers
         $text = preg_replace('/[^\p{L}\p{M}\p{N}]+/u', $this->options->separator, $text) ?? '';

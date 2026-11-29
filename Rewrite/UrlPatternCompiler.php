@@ -53,7 +53,11 @@ class UrlPatternCompiler
             $position++;
         }
 
-        $regex = '~^' . $regex . '/?$~u';
+        if (str_ends_with($pattern, '/') && $regex !== '/') {
+            $regex = '~^' . substr($regex, 0, -1) . '/?$~u';
+        } else {
+            $regex = '~^' . $regex . '/?$~u';
+        }
 
         return new CompiledUrlPattern($pattern, $regex, $template, $positions);
     }

@@ -125,7 +125,7 @@ class SeoListener implements EventSubscriberInterface
             return;
         }
 
-        // Process dynamic inbound pagination if passed from pre-bootstrap rewrite.php (fallback)
+        // Convert seo_page to start offset if supplied; never query private slugs or redirect before auth checks.
         $seoPage = (int) $this->request->variable('seo_page', 0, false, request_interface::GET);
         if ($seoPage > 1) {
             $topicId = (int) $this->request->variable('t', 0, false, request_interface::GET);
@@ -146,71 +146,6 @@ class SeoListener implements EventSubscriberInterface
                     $this->request->overwrite('start', $start, request_interface::REQUEST);
                 }
             }
-        }
-
-        // 2. Preload all forum and group slugs into memory context (1 batch database query)
-        $forums = $this->slugRepository->fetchAllSlugs('forum');
-        $groups = $this->slugRepository->fetchAllSlugs('group');
-
-        $this->entityContext->setForums($forums);
-        $this->entityContext->setGroups($groups);
-
-        // 3. Early canonical warming and 301 legacy redirect evaluation
-        $postId = (int) $this->request->variable('p', 0, false, request_interface::GET);
-        if ($postId > 0) {
-            $topicMap = $this->slugRepository->fetchPostToTopicBatch([$postId]);
-            if (!empty($topicMap)) {
-                $this->entityContext->setPostToTopic($topicMap);
-                $topicId = $topicMap[$postId];
-                $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
-                $this->entityContext->setTopics($topicSlugs);
-            }
-        }
-
-        $topicId = (int) $this->request->variable('t', 0, false, request_interface::GET);
-        if ($topicId > 0) {
-            $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
-            $this->entityContext->setTopics($topicSlugs);
-        }
-
-        $forumId = (int) $this->request->variable('f', 0, false, request_interface::GET);
-        if ($forumId > 0) {
-            $forumSlugs = $this->slugRepository->fetchSlugsBatch('forum', [$forumId]);
-            $this->entityContext->setForums($forumSlugs);
-        }
-
-        $userId = (int) $this->request->variable('u', 0, false, request_interface::GET);
-        if ($userId > 0) {
-            $memberSlugs = $this->slugRepository->fetchSlugsBatch('member', [$userId]);
-            $this->entityContext->setMembers($memberSlugs);
-        }
-
-        $groupId = (int) $this->request->variable('g', 0, false, request_interface::GET);
-        if ($groupId > 0) {
-            $groupSlugs = $this->slugRepository->fetchSlugsBatch('group', [$groupId]);
-            $this->entityContext->setGroups($groupSlugs);
-        }
-
-        // Do not redirect view=print requests (utility print view must render directly with NOINDEX)
-        $rawUri = (string) $this->request->server('REQUEST_URI', '');
-        $view = (string) $this->request->variable('view', '');
-        if ($view === 'print' || str_contains($rawUri, 'view=print')) {
-            return;
-        }
-
-        // Do not redirect MCP or UCP requests
-        if (str_ends_with($scriptName, 'mcp.php') || str_ends_with($scriptName, 'ucp.php')) {
-            return;
-        }
-
-        $context = $this->contextFactory->createFromPhpbbRequest($this->request);
-        $canonicalUrl = $this->canonicalResolver->resolve($context);
-        $decision = $this->redirectResolver->resolve($context, $canonicalUrl, $this->urlSafetyValidator);
-
-        if ($decision !== null && !empty($decision->targetUrl)) {
-            header('Location: ' . $decision->targetUrl, true, $decision->statusCode);
-            garbage_collection();
-            exit_handler();
         }
     }
 
@@ -481,22 +416,24 @@ class SeoListener implements EventSubscriberInterface
             return;
         }
 
-        try {
-            $this->user->add_lang_ext('phpbbseo/framework', 'acp_seo');
-            $poweredByFormat = $this->user->lang('SEO_POWERED_BY');
-            if (empty($poweredByFormat) || !str_contains($poweredByFormat, '%s')) {
-                $poweredByFormat = 'Powered by %s';
+        if ($this->configProvider->isEnabled()) {
+            try {
+                $this->user->add_lang_ext('phpbbseo/framework', 'seo_common');
+                $poweredByLabel = $this->user->lang('SEO_POWERED_BY');
+                if (empty($poweredByLabel) || $poweredByLabel === 'SEO_POWERED_BY') {
+                    $poweredByLabel = 'SEO powered by';
+                }
+                $brandLink = '<a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>';
+                $this->template->assign_vars([
+                    'S_SEO_FOOTER_ATTRIBUTION' => true,
+                    'L_SEO_POWERED_BY'         => $poweredByLabel . ' ' . $brandLink,
+                ]);
+            } catch (\Throwable) {
+                $this->template->assign_vars([
+                    'S_SEO_FOOTER_ATTRIBUTION' => true,
+                    'L_SEO_POWERED_BY'         => 'SEO powered by <a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>',
+                ]);
             }
-            $brandLink = '<a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>';
-            $this->template->assign_vars([
-                'S_SEO_FOOTER_ATTRIBUTION' => true,
-                'L_SEO_POWERED_BY'         => sprintf($poweredByFormat, $brandLink),
-            ]);
-        } catch (\Throwable) {
-            $this->template->assign_vars([
-                'S_SEO_FOOTER_ATTRIBUTION' => true,
-                'L_SEO_POWERED_BY'         => 'Powered by <a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>',
-            ]);
         }
 
         if (!$this->configProvider->isRewriteEnabled()) {
@@ -515,52 +452,45 @@ class SeoListener implements EventSubscriberInterface
             return;
         }
 
-        // Warm EntitySeoContext from incoming request query parameters for legacy inbound redirects
-        $postId = (int) $this->request->variable('p', 0, false, request_interface::GET);
-        if ($postId > 0) {
-            $topicMap = $this->slugRepository->fetchPostToTopicBatch([$postId]);
-            if (!empty($topicMap)) {
-                $this->entityContext->setPostToTopic($topicMap);
-                $topicId = $topicMap[$postId];
+        // Warm authorized EntitySeoContext from DB (only when not already populated by SEO controller)
+        if (!$this->entityContext->isCanonicalCheckedByController()) {
+            $this->entityContext->setForums($this->slugRepository->fetchAllSlugs('forum'));
+            $this->entityContext->setGroups($this->slugRepository->fetchAllSlugs('group'));
+
+            $postId = (int) $this->request->variable('p', 0, false, request_interface::GET);
+            if ($postId > 0) {
+                $topicMap = $this->slugRepository->fetchPostToTopicBatch([$postId]);
+                if (!empty($topicMap)) {
+                    $this->entityContext->setPostToTopic($topicMap);
+                    $topicId = $topicMap[$postId];
+                    $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
+                    $this->entityContext->setTopics($topicSlugs);
+                }
+            }
+
+            $topicId = (int) $this->request->variable('t', 0, false, request_interface::GET);
+            if ($topicId > 0) {
                 $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
                 $this->entityContext->setTopics($topicSlugs);
             }
-        }
 
-        $topicId = (int) $this->request->variable('t', 0, false, request_interface::GET);
-        if ($topicId > 0) {
-            $topicSlugs = $this->slugRepository->fetchSlugsBatch('topic', [$topicId]);
-            $this->entityContext->setTopics($topicSlugs);
-        }
+            $forumId = (int) $this->request->variable('f', 0, false, request_interface::GET);
+            if ($forumId > 0) {
+                $forumSlugs = $this->slugRepository->fetchSlugsBatch('forum', [$forumId]);
+                $this->entityContext->setForums($forumSlugs);
+            }
 
-        $forumId = (int) $this->request->variable('f', 0, false, request_interface::GET);
-        if ($forumId > 0) {
-            $forumSlugs = $this->slugRepository->fetchSlugsBatch('forum', [$forumId]);
-            $this->entityContext->setForums($forumSlugs);
-        }
+            $userId = (int) $this->request->variable('u', 0, false, request_interface::GET);
+            if ($userId > 0) {
+                $memberSlugs = $this->slugRepository->fetchSlugsBatch('member', [$userId]);
+                $this->entityContext->setMembers($memberSlugs);
+            }
 
-        $userId = (int) $this->request->variable('u', 0, false, request_interface::GET);
-        if ($userId > 0) {
-            $memberSlugs = $this->slugRepository->fetchSlugsBatch('member', [$userId]);
-            $this->entityContext->setMembers($memberSlugs);
-        }
-
-        $groupId = (int) $this->request->variable('g', 0, false, request_interface::GET);
-        if ($groupId > 0) {
-            $groupSlugs = $this->slugRepository->fetchSlugsBatch('group', [$groupId]);
-            $this->entityContext->setGroups($groupSlugs);
-        }
-
-        // Native loaded globals fallback
-        if (isset($GLOBALS['topic_id'], $GLOBALS['topic_data']['topic_title'])) {
-            $this->entityContext->setTopics([
-                (int) $GLOBALS['topic_id'] => (string) $GLOBALS['topic_data']['topic_title']
-            ]);
-        }
-        if (isset($GLOBALS['forum_id'], $GLOBALS['forum_data']['forum_name'])) {
-            $this->entityContext->setForums([
-                (int) $GLOBALS['forum_id'] => (string) $GLOBALS['forum_data']['forum_name']
-            ]);
+            $groupId = (int) $this->request->variable('g', 0, false, request_interface::GET);
+            if ($groupId > 0) {
+                $groupSlugs = $this->slugRepository->fetchSlugsBatch('group', [$groupId]);
+                $this->entityContext->setGroups($groupSlugs);
+            }
         }
 
         $context = $this->contextFactory->createFromPhpbbRequest($this->request);
@@ -584,10 +514,8 @@ class SeoListener implements EventSubscriberInterface
             }
         }
 
-        // Do not redirect view=print requests (utility print view must render directly with NOINDEX)
-        $rawUri = (string) $this->request->server('REQUEST_URI', '');
-        $view = (string) $this->request->variable('view', '');
-        if ($view === 'print' || str_contains($rawUri, 'view=print')) {
+        // Do not issue GET 301 redirect during controller-handled routes, POST, or AJAX requests
+        if ($this->entityContext->isCanonicalCheckedByController() || $this->request->is_ajax() || $this->request->server('REQUEST_METHOD', 'GET') === 'POST') {
             return;
         }
 
@@ -629,9 +557,9 @@ class SeoListener implements EventSubscriberInterface
         if (preg_match('#(?:^|/)(adm/|mcp\.php|ucp\.php)#i', $normalizedPage)) {
             // Root-prefix native administrative and control panel endpoints on the frontend
             $boardPath = $this->urlResolver->getBoardPath();
-            if (!str_starts_with($page, '/') && !preg_match('#^(https?:)?//#i', $page)) {
-                $cleanUrl = preg_replace('#^\./#', '', $page);
-                $event['url'] = $boardPath . $cleanUrl;
+            $normalizedUrl = $this->toBoardRootUrl($normalizedPage, $boardPath);
+            if ($normalizedUrl !== null) {
+                $event['url'] = $normalizedUrl;
             }
             return;
         }
@@ -659,9 +587,9 @@ class SeoListener implements EventSubscriberInterface
             // For other native public endpoints not rewritten to SEO URLs,
             // root-prefix the URL so relative resolution from deep SEO paths does not occur.
             $boardPath = $this->urlResolver->getBoardPath();
-            if (!str_starts_with($page, '/') && !preg_match('#^(https?:)?//#i', $page)) {
-                $cleanUrl = preg_replace('#^\./#', '', $page);
-                $event['url'] = $boardPath . $cleanUrl;
+            $normalizedUrl = $this->toBoardRootUrl($normalizedPage, $boardPath);
+            if ($normalizedUrl !== null) {
+                $event['url'] = $normalizedUrl;
             }
         }
     }
@@ -867,38 +795,39 @@ class SeoListener implements EventSubscriberInterface
 
         $boardPath = $this->urlResolver->getBoardPath();
 
-        $stylePath = rawurlencode($this->user->style['style_path'] ?? 'prosilver');
-        $langName = rawurlencode($this->user->lang_name ?? 'en');
-        $assetsVersion = (string) $this->configProvider->get('assets_version', '');
-        $versionParam = ($assetsVersion !== '') ? '?assets_version=' . $assetsVersion : '';
-
-        $allowCdn = (bool) $this->configProvider->get('allow_cdn', false);
-        $loadJqueryUrl = (string) $this->configProvider->get('load_jquery_url', '');
-        $loadFontAwesomeUrl = (string) $this->configProvider->get('load_font_awesome_url', '');
-
-        $jqueryLink = ($allowCdn && $loadJqueryUrl !== '')
-            ? $loadJqueryUrl
-            : "{$boardPath}assets/javascript/jquery-3.7.1.min.js{$versionParam}";
-
-        $fontAwesomeLink = ($allowCdn && $loadFontAwesomeUrl !== '')
-            ? $loadFontAwesomeUrl
-            : "{$boardPath}assets/css/font-awesome.min.css{$versionParam}";
-
-        $this->template->assign_vars([
-            'ROOT_PATH'              => $boardPath,
-            'T_ASSETS_PATH'          => "{$boardPath}assets",
-            'T_THEME_PATH'           => "{$boardPath}styles/{$stylePath}/theme",
-            'T_TEMPLATE_PATH'        => "{$boardPath}styles/{$stylePath}/template",
-            'T_SUPER_TEMPLATE_PATH'  => "{$boardPath}styles/{$stylePath}/template",
-            'T_IMAGES_PATH'          => "{$boardPath}images/",
-            'T_STYLESHEET_LINK'      => "{$boardPath}styles/{$stylePath}/theme/stylesheet.css{$versionParam}",
-            'T_STYLESHEET_LANG_LINK' => "{$boardPath}styles/{$stylePath}/theme/{$langName}/stylesheet.css{$versionParam}",
-            'T_FONT_AWESOME_LINK'    => $fontAwesomeLink,
-            'T_JQUERY_LINK'          => $jqueryLink,
-        ]);
+        // Preserve phpBB core values (e.g. bundled/CDN jQuery and FontAwesome) and normalize all relative './' and '../' prefixes
+        $assetVars = [
+            'T_ASSETS_PATH',
+            'T_THEME_PATH',
+            'T_TEMPLATE_PATH',
+            'T_SUPER_TEMPLATE_PATH',
+            'T_IMAGES_PATH',
+            'T_SMILIES_PATH',
+            'T_AVATAR_PATH',
+            'T_AVATAR_GALLERY_PATH',
+            'T_ICONS_PATH',
+            'T_RANKS_PATH',
+            'T_UPLOAD_PATH',
+            'T_STYLESHEET_LINK',
+            'T_STYLESHEET_LANG_LINK',
+            'T_FONT_AWESOME_LINK',
+            'T_JQUERY_LINK',
+        ];
+        $assetUpdates = ['ROOT_PATH' => $boardPath];
+        foreach ($assetVars as $assetVar) {
+            $existing = $this->template->retrieve_var($assetVar);
+            if (is_string($existing)) {
+                $normalized = $this->toBoardRootUrl($existing, $boardPath);
+                if ($normalized !== null) {
+                    $assetUpdates[$assetVar] = $normalized;
+                }
+            }
+        }
+        $this->template->assign_vars($assetUpdates);
 
         $urlVars = [
             'S_LOGIN_ACTION',
+            'U_SITE_HOME',
             'U_REGISTER',
             'U_LOGIN_LOGOUT',
             'U_MCP',
@@ -923,13 +852,16 @@ class SeoListener implements EventSubscriberInterface
             'U_SEARCH_ACTIVE_TOPICS',
             'U_CONTACT_US',
             'U_TEAM',
+            'U_FEED',
         ];
         $updates = [];
         foreach ($urlVars as $varName) {
             $val = $this->template->retrieve_var($varName);
-            if (is_string($val) && $val !== '' && !str_starts_with($val, '/') && !preg_match('#^(https?:)?//#i', $val)) {
-                $cleanVal = preg_replace('#^\./#', '', $val);
-                $updates[$varName] = $boardPath . $cleanVal;
+            if (is_string($val)) {
+                $normalized = $this->toBoardRootUrl($val, $boardPath);
+                if ($normalized !== null) {
+                    $updates[$varName] = $normalized;
+                }
             }
         }
         if (!empty($updates)) {
@@ -944,10 +876,33 @@ class SeoListener implements EventSubscriberInterface
         }
 
         $uAcp = $this->template->retrieve_var('U_ACP');
-        if (is_string($uAcp) && $uAcp !== '' && !str_starts_with($uAcp, '/') && !preg_match('#^(https?:)?//#i', $uAcp)) {
+        if (is_string($uAcp)) {
             $boardPath = $this->urlResolver->getBoardPath();
-            $cleanAcp = preg_replace('#^\./#', '', $uAcp);
-            $this->template->assign_var('U_ACP', $boardPath . $cleanAcp);
+            $normalized = $this->toBoardRootUrl($uAcp, $boardPath);
+            if ($normalized !== null) {
+                $this->template->assign_var('U_ACP', $normalized);
+            }
         }
+    }
+
+    private function toBoardRootUrl(string $val, string $boardPath): ?string
+    {
+        if ($val === '' || preg_match('#^(?:https?:)?//#i', $val)) {
+            return null;
+        }
+
+        if (str_starts_with($val, $boardPath)) {
+            $rest = substr($val, strlen($boardPath));
+            if (preg_match('#^(?:\./|\.\./)+#', $rest)) {
+                return $boardPath . (preg_replace('#^(?:\./|\.\./)+#', '', $rest) ?? $rest);
+            }
+            return null;
+        }
+
+        if (str_starts_with($val, '/')) {
+            return null;
+        }
+
+        return $boardPath . (preg_replace('#^(?:\./|\.\./)+#', '', $val) ?? $val);
     }
 }

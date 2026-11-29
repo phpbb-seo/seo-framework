@@ -44,8 +44,17 @@ services:
         arguments:
             - '@phpbbseo.framework.rewrite.url_pattern_compiler'
             - '@phpbbseo.framework.rewrite.pattern_conflict_detector'
-            - '%core.root_path%ext/phpbbseo/framework/store/'
+            - ''
             - '@phpbbseo.framework.configuration.provider'
+            - '@cache.driver'
+
+    phpbbseo.framework.routing.dynamic_loader:
+        class: phpbbseo\framework\Routing\DynamicRouteLoader
+        arguments:
+            - '@phpbbseo.framework.configuration.provider'
+            - '@phpbbseo.framework.rewrite.permalink_configuration'
+        tags:
+            - { name: routing.loader }
 
     phpbbseo.framework.url.pagination_resolver:
         class: phpbbseo\framework\Url\PaginationResolver
@@ -90,6 +99,9 @@ services:
             - '@dbal.conn'
             - '@phpbbseo.framework.url.slug_generator'
             - '%core.table_prefix%'
+            - '@auth'
+            - '@user'
+            - '@content.visibility'
 
     phpbbseo.framework.rewrite.public_resource_url_resolver:
         class: phpbbseo\framework\Rewrite\PublicResourceUrlResolver
@@ -167,6 +179,8 @@ services:
             - '@phpbbseo.framework.metadata.plain_text_normalizer'
             - '@user'
             - '@dbal.conn'
+            - '@auth'
+            - '@content.visibility'
 
     # ── Listener ──────────────────────────────────────────────────────────────
 
@@ -228,6 +242,8 @@ services:
             - '@phpbbseo.framework.rewrite.permalink_profile'
             - '@config'
             - '%core.root_path%'
+            - '@phpbbseo.framework.configuration.provider'
+            - '%core.php_ext%'
 
     phpbbseo.framework.sitemap.index_builder:
         class: phpbbseo\framework\Sitemap\SitemapIndexBuilder
@@ -243,6 +259,99 @@ services:
             - '@phpbbseo.framework.sitemap.url_generator'
             - '@phpbbseo.framework.sitemap.index_builder'
             - '@phpbbseo.framework.configuration.provider'
+            - '@template'
+            - '@user'
+
+    phpbbseo.framework.controller.seo_helper:
+        class: phpbbseo\framework\Controller\SeoControllerHelper
+        arguments:
+            - '@phpbbseo.framework.context.factory'
+            - '@phpbbseo.framework.canonical.resolver'
+            - '@phpbbseo.framework.redirect.resolver'
+            - '@phpbbseo.framework.redirect.url_safety_validator'
+            - '@request'
+            - '@config'
+            - '%core.root_path%'
+            - '%core.php_ext%'
+            - '@phpbbseo.framework.context.entity_seo_context'
+
+    phpbbseo.framework.controller.forum:
+        class: phpbbseo\framework\Controller\ForumController
+        arguments:
+            - '@dbal.conn'
+            - '@auth'
+            - '@user'
+            - '@config'
+            - '@request'
+            - '@template'
+            - '@dispatcher'
+            - '@controller.helper'
+            - '@pagination'
+            - '@content.visibility'
+            - '@cache'
+            - '@phpbbseo.framework.context.entity_seo_context'
+            - '@phpbbseo.framework.controller.seo_helper'
+            - '%core.root_path%'
+            - '%core.php_ext%'
+
+    phpbbseo.framework.controller.topic:
+        class: phpbbseo\framework\Controller\TopicController
+        arguments:
+            - '@dbal.conn'
+            - '@auth'
+            - '@user'
+            - '@config'
+            - '@request'
+            - '@template'
+            - '@dispatcher'
+            - '@controller.helper'
+            - '@pagination'
+            - '@content.visibility'
+            - '@cache'
+            - '@profilefields.manager'
+            - '@phpbbseo.framework.context.entity_seo_context'
+            - '@phpbbseo.framework.controller.seo_helper'
+            - '%core.root_path%'
+            - '%core.php_ext%'
+
+    phpbbseo.framework.controller.member:
+        class: phpbbseo\framework\Controller\MemberController
+        arguments:
+            - '@dbal.conn'
+            - '@auth'
+            - '@user'
+            - '@config'
+            - '@request'
+            - '@template'
+            - '@dispatcher'
+            - '@controller.helper'
+            - '@pagination'
+            - '@group_helper'
+            - '@profilefields.manager'
+            - '@phpbbseo.framework.context.entity_seo_context'
+            - '@phpbbseo.framework.controller.seo_helper'
+            - '%core.root_path%'
+            - '%core.adm_relative_path%'
+            - '%core.php_ext%'
+
+    phpbbseo.framework.controller.legacy:
+        class: phpbbseo\framework\Controller\LegacyRedirectController
+        arguments:
+            - '@dbal.conn'
+            - '@auth'
+            - '@user'
+            - '@config'
+            - '@request'
+            - '@content.visibility'
+            - '@phpbbseo.framework.configuration.provider'
+            - '@phpbbseo.framework.context.entity_seo_context'
+            - '@phpbbseo.framework.rewrite.slug_repository'
+            - '@phpbbseo.framework.rewrite.permalink_profile'
+            - '@phpbbseo.framework.rewrite.public_resource_url_resolver'
+            - '@phpbbseo.framework.redirect.url_safety_validator'
+            - '@phpbbseo.framework.url.pagination_resolver'
+            - '%core.root_path%'
+            - '%core.php_ext%'
 
     phpbbseo.framework.controller.backfill:
         class: phpbbseo\framework\Controller\BackfillController
@@ -253,13 +362,6 @@ services:
             - '@auth'
 
 
-    # ── Update Services ───────────────────────────────────────────────────────
-
-    phpbbseo.framework.update.checker:
-        class: phpbbseo\framework\Update\UpdateChecker
-        arguments:
-            - '@cache.driver'
-
     # ── Safe Uninstall ────────────────────────────────────────────────────────
 
     phpbbseo.framework.safe_uninstall.manager:
@@ -268,7 +370,6 @@ services:
             - '%core.root_path%'
             - '@phpbbseo.framework.rewrite.permalink_configuration'
             - '@config'
-            - '@cache.driver'
-            - '@phpbbseo.framework.rewrite.route_cache_compiler'
+            - '@phpbbseo.framework.configuration.provider'
 
 

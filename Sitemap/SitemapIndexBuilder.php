@@ -24,6 +24,7 @@ class SitemapIndexBuilder
     public function buildIndex(): array
     {
         $boardUrl = $this->urlGenerator->getBoardUrl();
+        $prefix = $this->urlGenerator->getFrontPrefix();
         $chunkSize = (int) $this->configProvider->get('seo_sitemap_urls_per_file', '50000');
         if ($chunkSize < 100) {
             $chunkSize = 50000;
@@ -33,13 +34,13 @@ class SitemapIndexBuilder
 
         // 1. Pages Sitemap
         $sitemaps[] = [
-            'loc'     => $boardUrl . 'sitemap-pages.xml',
+            'loc'     => $boardUrl . $prefix . 'sitemap-pages.xml',
             'lastmod' => null,
         ];
 
         // 2. Forums Sitemap
         $sitemaps[] = [
-            'loc'     => $boardUrl . 'sitemap-forums.xml',
+            'loc'     => $boardUrl . $prefix . 'sitemap-forums.xml',
             'lastmod' => null,
         ];
 
@@ -47,13 +48,13 @@ class SitemapIndexBuilder
         $boundaries = $this->repository->getTopicBoundaries($chunkSize);
         if (empty($boundaries)) {
             $sitemaps[] = [
-                'loc'     => $boardUrl . 'sitemap-topics-1.xml',
+                'loc'     => $boardUrl . $prefix . 'sitemap-topics-1.xml',
                 'lastmod' => null,
             ];
         } else {
             foreach (array_keys($boundaries) as $p) {
                 $sitemaps[] = [
-                    'loc'     => $boardUrl . 'sitemap-topics-' . $p . '.xml',
+                    'loc'     => $boardUrl . $prefix . 'sitemap-topics-' . $p . '.xml',
                     'lastmod' => null,
                 ];
             }

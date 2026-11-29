@@ -30,3 +30,7 @@ phpbbseo_framework_acp_backfill:
     defaults: { _controller: phpbbseo.framework.controller.backfill:batchAction }
     methods: [POST]
 
+phpbbseo_framework_dynamic:
+    resource: .
+    type: phpbbseo_framework
+

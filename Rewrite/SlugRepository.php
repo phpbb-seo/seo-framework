@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 namespace phpbbseo\framework\Rewrite;
 
+use phpbb\auth\auth;
+use phpbb\content_visibility;
 use phpbb\db\driver\driver_interface;
+use phpbb\user;
 use phpbbseo\framework\Url\SlugGeneratorInterface;
 
 /**
@@ -18,6 +21,9 @@ class SlugRepository
      */
     private static bool $useForceIndex = true;
 
+    /** @var array<int, bool> Request-local cache of unlocked passworded forum IDs */
+    private array $unlockedForumCache = [];
+
     public static function resetForceIndexState(): void
     {
         self::$useForceIndex = true;
@@ -26,7 +32,10 @@ class SlugRepository
     public function __construct(
         private readonly driver_interface $db,
         private readonly SlugGeneratorInterface $slugGenerator,
-        private readonly string $tablePrefix
+        private readonly string $tablePrefix,
+        private readonly ?auth $auth = null,
+        private readonly ?user $user = null,
+        private readonly ?content_visibility $contentVisibility = null
     ) {}
 
     public function localizeGroupName(string $name): string
@@ -70,17 +79,31 @@ class SlugRepository
             $name = $this->localizeGroupName($name);
         }
 
-        $slug = $this->slugGenerator->generate($name);
+        $slug = $this->stripFourByteUtf8($this->slugGenerator->generate($name));
+        if ($slug === '') {
+            $slug = $type . '-' . $id;
+        }
 
-        $sql = 'REPLACE INTO ' . $this->tablePrefix . 'seo_slugs ' .
-            $this->db->sql_build_array('INSERT', [
-                'resource_type' => $numericType,
-                'resource_id'   => $id,
-                'slug'          => $slug,
-                'updated_at'    => $updatedAt,
-            ]);
+        $table = $this->tablePrefix . 'seo_slugs';
+        $this->db->sql_transaction('begin');
+        try {
+            $sqlDelete = 'DELETE FROM ' . $table . '
+                WHERE resource_type = ' . (int) $numericType . '
+                    AND resource_id = ' . (int) $id;
+            $this->db->sql_query($sqlDelete);
 
-        $this->db->sql_query($sql);
+            $sqlInsert = 'INSERT INTO ' . $table . ' ' .
+                $this->db->sql_build_array('INSERT', [
+                    'resource_type' => $numericType,
+                    'resource_id'   => $id,
+                    'slug'          => $slug,
+                    'updated_at'    => $updatedAt,
+                ]);
+            $this->db->sql_query($sqlInsert);
+            $this->db->sql_transaction('commit');
+        } catch (\Throwable) {
+            $this->db->sql_transaction('rollback');
+        }
     }
 
     /**
@@ -120,7 +143,16 @@ class SlugRepository
         }
 
         // De-duplicate and cast to integers
-        $ids = array_unique(array_map('intval', $ids));
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $v): bool => $v > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        // Enforce visitor ACL, visibility, and forum-password checks before revealing ANY slug
+        $ids = $this->filterAuthorizedIds($type, $ids);
+        if (empty($ids)) {
+            return [];
+        }
 
         $sql = 'SELECT resource_id, slug
             FROM ' . $this->tablePrefix . 'seo_slugs
@@ -130,7 +162,7 @@ class SlugRepository
         $result = $this->db->sql_query($sql);
         $slugs = [];
         while ($row = $this->db->sql_fetchrow($result)) {
-            $slugs[(int) $row['resource_id']] = $this->slugGenerator->generate((string) $row['slug']);
+            $slugs[(int) $row['resource_id']] = $this->stripFourByteUtf8($this->slugGenerator->generate((string) $row['slug']));
         }
         $this->db->sql_freeresult($result);
 
@@ -199,7 +231,7 @@ class SlugRepository
             }
 
             $this->saveSlug($type, $id, $name, $updatedAt);
-            $recovered[$id] = $this->slugGenerator->generate($name);
+            $recovered[$id] = $this->stripFourByteUtf8($this->slugGenerator->generate($name));
         }
         $this->db->sql_freeresult($result);
 
@@ -207,7 +239,7 @@ class SlugRepository
     }
 
     /**
-     * Fetch all slugs of a given type from the database.
+     * Fetch all slugs of a given type from the database, filtered to authorized IDs.
      * Used for warming static lists (forums/groups) during request initialization.
      *
      * @return array<int, string>
@@ -226,11 +258,20 @@ class SlugRepository
         $result = $this->db->sql_query($sql);
         $slugs = [];
         while ($row = $this->db->sql_fetchrow($result)) {
-            $slugs[(int) $row['resource_id']] = $this->slugGenerator->generate((string) $row['slug']);
+            $slugs[(int) $row['resource_id']] = $this->stripFourByteUtf8($this->slugGenerator->generate((string) $row['slug']));
         }
         $this->db->sql_freeresult($result);
 
-        return $slugs;
+        if (empty($slugs)) {
+            return [];
+        }
+
+        $allowedIds = $this->filterAuthorizedIds($type, array_keys($slugs));
+        if (empty($allowedIds)) {
+            return [];
+        }
+
+        return array_intersect_key($slugs, array_flip($allowedIds));
     }
 
     /**
@@ -367,11 +408,21 @@ class SlugRepository
             return ['mappings' => [], 'positions' => []];
         }
 
-        $postIds = array_unique(array_map('intval', $postIds));
+        $postIds = array_values(array_unique(array_filter(array_map('intval', $postIds), static fn (int $v): bool => $v > 0)));
+        if (empty($postIds)) {
+            return ['mappings' => [], 'positions' => []];
+        }
 
-        $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved
+        if ($this->auth !== null && ($this->user === null || empty($this->user->data))) {
+            return ['mappings' => [], 'positions' => []];
+        }
+
+        $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, p.post_visibility, p.poster_id,
+                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_poster,
+                       f.forum_password
             FROM ' . POSTS_TABLE . ' p
             LEFT JOIN ' . TOPICS_TABLE . ' t ON t.topic_id = p.topic_id
+            LEFT JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = p.forum_id
             WHERE ' . $this->db->sql_in_set('p.post_id', $postIds);
 
         $result = $this->db->sql_query($sql);
@@ -381,6 +432,11 @@ class SlugRepository
             $postId = (int) $row['post_id'];
             $topicId = (int) $row['topic_id'];
             $forumId = (int) $row['forum_id'];
+
+            if ($this->auth !== null && !$this->isPostRowAuthorized($row, $forumId)) {
+                continue;
+            }
+
             $mappings[$postId] = $topicId;
 
             $lastPostId = isset($row['topic_last_post_id']) ? (int) $row['topic_last_post_id'] : 0;
@@ -422,10 +478,16 @@ class SlugRepository
             return null;
         }
 
-        $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, p.post_time, p.post_visibility,
-                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved
+        if ($this->auth !== null && ($this->user === null || empty($this->user->data))) {
+            return null;
+        }
+
+        $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, p.post_time, p.post_visibility, p.poster_id,
+                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_poster,
+                       f.forum_password
             FROM ' . POSTS_TABLE . ' p
             LEFT JOIN ' . TOPICS_TABLE . ' t ON t.topic_id = p.topic_id
+            LEFT JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = p.forum_id
             WHERE p.post_id = ' . (int) $postId;
         $result = $this->db->sql_query($sql);
         $post = $this->db->sql_fetchrow($result);
@@ -435,8 +497,12 @@ class SlugRepository
             return null;
         }
 
-        $topicId = (int) $post['topic_id'];
         $forumId = (int) $post['forum_id'];
+        if ($this->auth !== null && !$this->isPostRowAuthorized($post, $forumId)) {
+            return null;
+        }
+
+        $topicId = (int) $post['topic_id'];
         $firstPostId = isset($post['topic_first_post_id']) ? (int) $post['topic_first_post_id'] : 0;
         $lastPostId = isset($post['topic_last_post_id']) ? (int) $post['topic_last_post_id'] : 0;
         $postsApproved = isset($post['topic_posts_approved']) ? (int) $post['topic_posts_approved'] : 0;
@@ -546,5 +612,180 @@ class SlugRepository
 
         $totalCount = $count1 + $count2;
         return $isApproved ? max(0, $totalCount - 1) : $totalCount;
+    }
+
+    /**
+     * Strips 4-byte UTF-8 supplementary plane code points (U+10000 - U+10FFFF)
+     * so MySQL utf8/utf8mb3 installations never fail inserting slugs.
+     */
+    private function stripFourByteUtf8(string $value): string
+    {
+        $stripped = preg_replace('/[\x{10000}-\x{10FFFF}]+/u', '', $value);
+        return $stripped ?? $value;
+    }
+
+    /**
+     * Filters entity IDs down to those the current visitor is permitted to see.
+     *
+     * @param string $type
+     * @param int[] $ids
+     * @return int[]
+     */
+    private function filterAuthorizedIds(string $type, array $ids): array
+    {
+        if (empty($ids)) {
+            return [];
+        }
+
+        if ($this->auth === null) {
+            return $ids;
+        }
+
+        if ($this->user === null || empty($this->user->data)) {
+            return [];
+        }
+
+        $allowed = [];
+
+        switch ($type) {
+            case 'forum':
+                $sql = 'SELECT forum_id, forum_password
+                    FROM ' . FORUMS_TABLE . '
+                    WHERE ' . $this->db->sql_in_set('forum_id', $ids);
+                $result = $this->db->sql_query($sql);
+                while ($row = $this->db->sql_fetchrow($result)) {
+                    $forumId = (int) $row['forum_id'];
+                    if (!$this->auth->acl_get('f_read', $forumId)) {
+                        continue;
+                    }
+                    if (!empty($row['forum_password']) && !$this->isForumPasswordUnlocked($forumId)) {
+                        continue;
+                    }
+                    $allowed[] = $forumId;
+                }
+                $this->db->sql_freeresult($result);
+                return $allowed;
+
+            case 'topic':
+                $sql = 'SELECT t.topic_id, t.forum_id, t.topic_visibility, t.topic_poster, t.topic_type, f.forum_password
+                    FROM ' . TOPICS_TABLE . ' t
+                    LEFT JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = t.forum_id
+                    WHERE ' . $this->db->sql_in_set('t.topic_id', $ids);
+                $result = $this->db->sql_query($sql);
+                while ($row = $this->db->sql_fetchrow($result)) {
+                    $forumId = (int) $row['forum_id'];
+                    if ($forumId > 0) {
+                        if (!$this->auth->acl_get('f_read', $forumId)) {
+                            continue;
+                        }
+                        if (!empty($row['forum_password']) && !$this->isForumPasswordUnlocked($forumId)) {
+                            continue;
+                        }
+                    }
+
+                    if ($this->contentVisibility !== null) {
+                        if (!$this->contentVisibility->is_visible('topic', $forumId, $row)) {
+                            continue;
+                        }
+                    } elseif ((int) $row['topic_visibility'] !== 1 && !$this->auth->acl_get('m_approve', $forumId)) {
+                        continue;
+                    }
+
+                    $allowed[] = (int) $row['topic_id'];
+                }
+                $this->db->sql_freeresult($result);
+                return $allowed;
+
+            case 'member':
+                return $this->auth->acl_gets('u_viewprofile', 'a_user', 'a_useradd', 'a_userdel') ? $ids : [];
+
+            case 'group':
+                $hiddenType = defined('GROUP_HIDDEN') ? GROUP_HIDDEN : 2;
+                $isAdmin = (bool) $this->auth->acl_gets('a_group', 'a_groupadd', 'a_groupdel');
+                $hiddenGroupIds = [];
+                $sql = 'SELECT group_id, group_type
+                    FROM ' . GROUPS_TABLE . '
+                    WHERE ' . $this->db->sql_in_set('group_id', $ids);
+                $result = $this->db->sql_query($sql);
+                while ($row = $this->db->sql_fetchrow($result)) {
+                    $gid = (int) $row['group_id'];
+                    if ((int) $row['group_type'] === $hiddenType && !$isAdmin) {
+                        $hiddenGroupIds[] = $gid;
+                    } else {
+                        $allowed[] = $gid;
+                    }
+                }
+                $this->db->sql_freeresult($result);
+
+                $userId = (int) ($this->user->data['user_id'] ?? ANONYMOUS);
+                if (!empty($hiddenGroupIds) && $userId !== ANONYMOUS && $userId > 1) {
+                    $ugSql = 'SELECT group_id
+                        FROM ' . USER_GROUP_TABLE . '
+                        WHERE ' . $this->db->sql_in_set('group_id', $hiddenGroupIds) . '
+                            AND user_id = ' . $userId . '
+                            AND user_pending = 0';
+                    $ugRes = $this->db->sql_query($ugSql);
+                    while ($ugRow = $this->db->sql_fetchrow($ugRes)) {
+                        $allowed[] = (int) $ugRow['group_id'];
+                    }
+                    $this->db->sql_freeresult($ugRes);
+                }
+
+                return array_values(array_unique($allowed));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Checks post row read access, forum password unlock state, and topic/post visibility.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function isPostRowAuthorized(array $row, int $forumId): bool
+    {
+        if ($this->auth === null) {
+            return true;
+        }
+
+        if ($forumId > 0) {
+            if (!$this->auth->acl_get('f_read', $forumId)) {
+                return false;
+            }
+            if (!empty($row['forum_password']) && !$this->isForumPasswordUnlocked($forumId)) {
+                return false;
+            }
+        }
+
+        if ($this->contentVisibility !== null) {
+            return $this->contentVisibility->is_visible('topic', $forumId, $row)
+                && $this->contentVisibility->is_visible('post', $forumId, $row);
+        }
+
+        $canApprove = (bool) $this->auth->acl_get('m_approve', $forumId);
+        return ((int) ($row['topic_visibility'] ?? 1) === 1 || $canApprove)
+            && ((int) ($row['post_visibility'] ?? 1) === 1 || $canApprove);
+    }
+
+    private function isForumPasswordUnlocked(int $forumId): bool
+    {
+        if (isset($this->unlockedForumCache[$forumId])) {
+            return $this->unlockedForumCache[$forumId];
+        }
+
+        if ($this->user === null || empty($this->user->data['user_id']) || empty($this->user->session_id)) {
+            return $this->unlockedForumCache[$forumId] = false;
+        }
+
+        $sql = 'SELECT forum_id
+            FROM ' . FORUMS_ACCESS_TABLE . '
+            WHERE forum_id = ' . (int) $forumId . '
+                AND user_id = ' . (int) $this->user->data['user_id'] . "
+                AND session_id = '" . $this->db->sql_escape((string) $this->user->session_id) . "'";
+        $result = $this->db->sql_query_limit($sql, 1);
+        $unlocked = (bool) $this->db->sql_fetchrow($result);
+        $this->db->sql_freeresult($result);
+
+        return $this->unlockedForumCache[$forumId] = $unlocked;
     }
 }

@@ -164,7 +164,7 @@ $lang = array_merge($lang, [
     'SEO_SAFE_UNINSTALL_TITLE'             => 'Safe Uninstall Protection',
     'SEO_SAFE_UNINSTALL_STATUS_PREPARED'   => 'Protected & Ready for Uninstall',
     'SEO_SAFE_UNINSTALL_STATUS_NORMAL'     => 'Normal Lite Routing Active',
-    'SEO_SAFE_UNINSTALL_DESC'              => 'Safe Uninstall prepares standalone web server rewrite rules that permanently 301-redirect all existing SEO URLs to native phpBB scripts (viewtopic.php, viewforum.php). This ensures search engines and inbound links never break even if the extension is disabled or physically deleted from your server.',
+    'SEO_SAFE_UNINSTALL_DESC'              => 'Safe Uninstall generates read-only Apache and Nginx HTTP 301 redirect rules that map all indexed SEO URLs back to native phpBB endpoints (viewtopic.php, viewforum.php, memberlist.php) if you ever decide to disable or remove this extension.',
     'SEO_SAFE_UNINSTALL_INSPECTION_TITLE'  => 'Pre-Flight System Inspection',
     'SEO_SAFE_UNINSTALL_PRESET_CHECK'      => 'Active Permalink Preset',
     'SEO_SAFE_UNINSTALL_REVERSIBLE_CHECK'  => 'URL Reversibility',
@@ -212,6 +212,7 @@ $lang = array_merge($lang, [
     'SEO_SLUG_OPTIONS_TITLE'              => 'URL Slug & Character Options',
     'SEO_TRANSLITERATE_SLUGS'             => 'Transliterate Accented Latin Characters',
     'SEO_TRANSLITERATE_SLUGS_EXPLAIN'     => 'When enabled, accented Latin characters (such as é, à, ö, ñ, ç) in topic and forum titles will be converted to basic ASCII equivalents (e, a, o, n, c) in URLs. Non-Latin scripts (such as Persian, Arabic, Cyrillic, Greek, Hebrew, CJK) remain fully preserved in their native characters.',
+    'SEO_ERR_INVALID_CHARS'               => 'The field "%s" contains disallowed script tags or unsupported 4-byte Unicode characters.',
 ]);
 
 

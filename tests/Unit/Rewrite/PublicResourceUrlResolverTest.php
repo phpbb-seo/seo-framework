@@ -26,6 +26,7 @@ class PublicResourceUrlResolverTest extends TestCase
     {
         $config = $this->createMock(ConfigurationProvider::class);
         $config->method('isRewriteEnabled')->willReturn(true);
+        $config->method('isModRewriteEnabled')->willReturn(true);
         $config->method('get')->willReturnMap([
             ['seo_permalink_preset', 'modern', 'modern'],
             ['posts_per_page', '20', '20'],

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="2.0"
+	xmlns:html="http://www.w3.org/1999/xhtml"
+	xmlns:sitemap="http://www.sitemaps.org/schemas/sitemap/0.9"
+	xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+	<xsl:output method="html" version="1.0" encoding="UTF-8" indent="yes"/>
+	<xsl:template match="/">
+		<html xmlns="http://www.w3.org/1999/xhtml">
+			<head>
+				<title>{L_SEO_XSL_TITLE} - phpBB SEO Framework</title>
+				<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+				<meta name="viewport" content="width=device-width, initial-scale=1"/>
+				<style type="text/css">
+					body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background-color: #f8fafc; margin: 0; padding: 32px 20px; line-height: 1.5; }
+					.container { max-width: 1020px; margin: 0 auto; }
+					.header-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px 28px; margin-bottom: 24px; }
+					.header-title { font-size: 22px; font-weight: 700; margin: 0 0 8px 0; display: flex; align-items: center; gap: 10px; }
+					.badge { background: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 9999px; }
+					.table-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+					table { width: 100%; border-collapse: collapse; text-align: left; }
+					th { background: #f1f5f9; color: #475569; font-size: 12px; font-weight: 600; text-transform: uppercase; padding: 12px 18px; border-bottom: 1px solid #e2e8f0; }
+					td { padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13.5px; }
+					.url-link { color: #4f46e5; text-decoration: none; word-break: break-all; }
+					.num-col { width: 60px; color: #64748b; text-align: center; }
+					.date-col { width: 220px; color: #64748b; font-size: 13px; white-space: nowrap; }
+					.footer { margin-top: 24px; text-align: center; font-size: 12px; color: #64748b; }
+				</style>
+			</head>
+			<body>
+				<div class="container">
+					<div class="header-card">
+						<h1 class="header-title">
+							{L_SEO_XSL_TITLE}
+							<span class="badge">phpBB SEO Framework</span>
+						</h1>
+						<p>
+							<a href="{U_SITEMAP_INDEX}">{L_SEO_XSL_BACK_TO_INDEX}</a>
+						</p>
+					</div>
+					<div class="table-card">
+						<xsl:if test="sitemap:sitemapindex">
+							<table>
+								<thead>
+									<tr>
+										<th class="num-col">#</th>
+										<th>{L_SEO_XSL_COL_SITEMAP}</th>
+										<th class="date-col">{L_SEO_XSL_COL_LASTMOD}</th>
+									</tr>
+								</thead>
+								<tbody>
+									<xsl:for-each select="sitemap:sitemapindex/sitemap:sitemap">
+										<tr>
+											<td class="num-col"><xsl:value-of select="position()"/></td>
+											<td><a class="url-link" href="{sitemap:loc}"><xsl:value-of select="sitemap:loc"/></a></td>
+											<td class="date-col"><xsl:value-of select="sitemap:lastmod"/></td>
+										</tr>
+									</xsl:for-each>
+								</tbody>
+							</table>
+						</xsl:if>
+						<xsl:if test="sitemap:urlset">
+							<table>
+								<thead>
+									<tr>
+										<th class="num-col">#</th>
+										<th>{L_SEO_XSL_COL_URL}</th>
+										<th class="date-col">{L_SEO_XSL_COL_LASTMOD}</th>
+									</tr>
+								</thead>
+								<tbody>
+									<xsl:for-each select="sitemap:urlset/sitemap:url">
+										<tr>
+											<td class="num-col"><xsl:value-of select="position()"/></td>
+											<td><a class="url-link" href="{sitemap:loc}"><xsl:value-of select="sitemap:loc"/></a></td>
+											<td class="date-col"><xsl:value-of select="sitemap:lastmod"/></td>
+										</tr>
+									</xsl:for-each>
+								</tbody>
+							</table>
+						</xsl:if>
+					</div>
+					<div class="footer">phpBB SEO Framework</div>
+				</div>
+			</body>
+		</html>
+	</xsl:template>
+</xsl:stylesheet>

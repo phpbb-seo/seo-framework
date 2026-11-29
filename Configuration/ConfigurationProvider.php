@@ -39,6 +39,19 @@ class ConfigurationProvider
         return $this->isEnabled() && (bool) ($this->config['seo_rewrite_enabled'] ?? false);
     }
 
+    /**
+     * Checks phpBB core's enable_mod_rewrite setting.
+     * Defaults to true if unset in isolated test configs; respects '0'/'1' on live boards.
+     */
+    public function isModRewriteEnabled(): bool
+    {
+        if (!isset($this->config['enable_mod_rewrite'])) {
+            return true;
+        }
+
+        return (bool) $this->config['enable_mod_rewrite'];
+    }
+
     public function isLegacyUsuEnabled(): bool
     {
         if (!$this->isRewriteEnabled()) {

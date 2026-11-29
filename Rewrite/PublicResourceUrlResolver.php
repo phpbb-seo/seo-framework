@@ -16,7 +16,8 @@ class PublicResourceUrlResolver
     public function __construct(
         private readonly ResourceDetector $detector,
         private readonly PermalinkRewriteProfile $permalinkProfile,
-        private readonly ConfigurationProvider $configProvider
+        private readonly ConfigurationProvider $configProvider,
+        private readonly string $phpExt = 'php'
     ) {}
 
     /**
@@ -180,9 +181,10 @@ class PublicResourceUrlResolver
                 }
 
                 if ($seoPath !== null) {
+                    $prefix = $this->configProvider->isModRewriteEnabled() ? '' : 'app.' . $this->phpExt . '/';
                     $hasExistingQuery = str_contains($seoPath, '?');
                     $queryString = $this->buildQueryString($parsedParams, $excludeKeys, $isAmp, $hasExistingQuery);
-                    $finalUrl = $boardPath . ltrim($seoPath, '/') . $queryString . $anchor;
+                    $finalUrl = $boardPath . $prefix . ltrim($seoPath, '/') . $queryString . $anchor;
                     return $this->normalizeDuplicateFragments($finalUrl);
                 }
             }
@@ -192,6 +194,11 @@ class PublicResourceUrlResolver
         if (isset($parsedParams['start'])) {
             // $cleanPath is already normalized and board-relative from normalizeBoardPath()
             $path = '/' . ltrim($cleanPath, '/');
+            $path = (string) preg_replace('#^/app\.[a-z0-9]+(?=/|$)#i', '', $path);
+            if ($path === '') {
+                $path = '/';
+            }
+            $prefix = $this->configProvider->isModRewriteEnabled() ? '' : 'app.' . $this->phpExt . '/';
 
             // Check if it matches an already SEO-formatted topic URL
             $match = $this->permalinkProfile->matchTopic($path);
@@ -205,7 +212,7 @@ class PublicResourceUrlResolver
                     $excludeKeys = ['start'];
                     $hasExistingQuery = str_contains($seoPath, '?');
                     $queryString = $this->buildQueryString($parsedParams, $excludeKeys, $isAmp, $hasExistingQuery);
-                    $finalUrl = $boardPath . ltrim($seoPath, '/') . $queryString . $anchor;
+                    $finalUrl = $boardPath . $prefix . ltrim($seoPath, '/') . $queryString . $anchor;
                     return $this->normalizeDuplicateFragments($finalUrl);
                 }
             }
@@ -222,7 +229,7 @@ class PublicResourceUrlResolver
                     $excludeKeys = ['start'];
                     $hasExistingQuery = str_contains($seoPath, '?');
                     $queryString = $this->buildQueryString($parsedParams, $excludeKeys, $isAmp, $hasExistingQuery);
-                    $finalUrl = $boardPath . ltrim($seoPath, '/') . $queryString . $anchor;
+                    $finalUrl = $boardPath . $prefix . ltrim($seoPath, '/') . $queryString . $anchor;
                     return $this->normalizeDuplicateFragments($finalUrl);
                 }
             }

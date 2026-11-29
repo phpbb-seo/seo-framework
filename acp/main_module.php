@@ -9,8 +9,6 @@ use phpbbseo\framework\Rewrite\PatternConflictDetector;
 use phpbbseo\framework\Rewrite\PermalinkConfiguration;
 use phpbbseo\framework\Configuration\ConfigurationProvider;
 use phpbbseo\framework\Version\Version;
-use phpbbseo\framework\Update\UpdateChecker;
-use phpbbseo\framework\Update\UpdateResult;
 
 /**
  * ACP Controller for phpBB SEO Framework (Dashboard & Permalinks).
@@ -44,7 +42,7 @@ class main_module
         $extManager = $phpbb_container->get('ext.manager');
         $isProEnabled = $extManager->is_enabled('phpbbseo/pro');
 
-        $template->assign_vars([
+        $templateVars = [
             'PSEO_ACTIVE_MODE'         => $mode,
             'PSEO_BASE_URL'            => $boardUrl,
             'PSEO_VERSION'             => Version::getVersion(),
@@ -56,20 +54,27 @@ class main_module
             'U_ACTION_TITLES_META'     => $cleanAction . '&amp;mode=titles_meta',
             'U_ACTION_SITEMAP'         => $cleanAction . '&amp;mode=sitemap',
             'U_ACTION_SAFE_UNINSTALL'  => $cleanAction . '&amp;mode=safe_uninstall',
-            'U_ACTION_PRO_OVERVIEW'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=overview',
-            'U_ACTION_PRO_ANALYZER'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=analyzer',
-            'U_ACTION_PRO_TITLES_META' => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=titles_meta',
-            'U_ACTION_PRO_SOCIAL'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=social',
-            'U_ACTION_PRO_SCHEMA'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=schema',
-            'U_ACTION_PRO_GSC'         => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=gsc',
-            'U_ACTION_PRO_MONITOR_404' => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=monitor_404',
-            'U_ACTION_PRO_REDIRECTS'   => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=redirects',
-            'U_ACTION_PRO_ROBOTS'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=robots',
-            'U_ACTION_PRO_INDEXNOW'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=indexnow',
             'S_SEO_ENABLED'            => $configProvider->isEnabled(),
             'S_REWRITE_ENABLED'        => $configProvider->isRewriteEnabled(),
             'S_PRO_ENABLED'            => $isProEnabled,
-        ]);
+        ];
+
+        if ($isProEnabled) {
+            $templateVars = array_merge($templateVars, [
+                'U_ACTION_PRO_OVERVIEW'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=overview',
+                'U_ACTION_PRO_ANALYZER'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=analyzer',
+                'U_ACTION_PRO_TITLES_META' => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=titles_meta',
+                'U_ACTION_PRO_SOCIAL'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=social',
+                'U_ACTION_PRO_SCHEMA'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=schema',
+                'U_ACTION_PRO_GSC'         => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=gsc',
+                'U_ACTION_PRO_MONITOR_404' => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=monitor_404',
+                'U_ACTION_PRO_REDIRECTS'   => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=redirects',
+                'U_ACTION_PRO_ROBOTS'      => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=robots',
+                'U_ACTION_PRO_INDEXNOW'    => $cleanActionNoModule . '&amp;i=\\phpbbseo\\pro\\acp\\pro_module&amp;mode=indexnow',
+            ]);
+        }
+
+        $template->assign_vars($templateVars);
 
         switch ($mode) {
             case 'dashboard':
@@ -163,12 +168,6 @@ class main_module
         /** @var PermalinkConfiguration $permalinkConfig */
         $permalinkConfig = $container->get('phpbbseo.framework.rewrite.permalink_configuration');
 
-        /** @var UpdateChecker $updateChecker */
-        $updateChecker = $container->get('phpbbseo.framework.update.checker');
-
-        $isManualCheck = (bool) $request->variable('check_updates', 0);
-        $updateResult = $updateChecker->check($isManualCheck);
-
         // 3. Compute Database Slug Coverage Statistics
         $db = $container->get('dbal.conn');
         $tablePrefix = $container->getParameter('core.table_prefix');
@@ -246,7 +245,7 @@ class main_module
             ? min(100, (int) round(($totalCovered / $totalEntities) * 100))
             : 100;
 
-        // 4. Web Server Rewrite Rules Generation
+        // 4. Stock phpBB Web Server Front-Controller Rules (no core .htaccess edits required)
         $scriptPath = (string) ($config['script_path'] ?? '/');
         $scriptPath = '/' . trim($scriptPath, '/');
         $subDir = ($scriptPath === '/') ? '' : $scriptPath;
@@ -255,21 +254,22 @@ class main_module
             "RewriteEngine On\n" .
             "RewriteCond %{REQUEST_FILENAME} !-f\n" .
             "RewriteCond %{REQUEST_FILENAME} !-d\n" .
-            "RewriteRule ^(.*)$ ext/phpbbseo/framework/rewrite.php [QSA,L]\n" .
+            "RewriteRule ^(.*)$ app.php [QSA,L]\n" .
             "</IfModule>";
 
         $rewriteNginxRoot = "location / {\n" .
-            "\ttry_files \$uri \$uri/ /ext/phpbbseo/framework/rewrite.php?\$query_string;\n" .
+            "\ttry_files \$uri \$uri/ /app.php?\$query_string;\n" .
             "}";
 
         $nginxSubPath = ($subDir !== '') ? $subDir : '/forum';
         $rewriteNginxSub = "location {$nginxSubPath}/ {\n" .
-            "\ttry_files \$uri \$uri/ {$nginxSubPath}/ext/phpbbseo/framework/rewrite.php?\$query_string;\n" .
+            "\ttry_files \$uri \$uri/ {$nginxSubPath}/app.php?\$query_string;\n" .
             "}";
 
         $sitemapEnabled = (string) ($config['seo_sitemap_enable'] ?? '1') === '1';
         $boardUrl = generate_board_url();
-        $sitemapUrl = $boardUrl . '/sitemap.xml';
+        $sitemapPrefix = $configProvider->isModRewriteEnabled() ? '' : 'app.' . ($config['php_ext'] ?? 'php') . '/';
+        $sitemapUrl = $boardUrl . '/' . $sitemapPrefix . 'sitemap.xml';
 
         $template->assign_vars([
             'S_SEO_FRAMEWORK_ENABLE'  => (bool) ($config['phpbbseo_framework_enable'] ?? true),
@@ -295,17 +295,6 @@ class main_module
             'PATTERN_TOPIC'           => $permalinkConfig->getPattern('topic'),
             'PATTERN_MEMBER'          => $permalinkConfig->getPattern('member'),
             'PATTERN_GROUP'           => $permalinkConfig->getPattern('group'),
-            'PSEO_UPDATE_STATUS'      => $updateResult->getStatus(),
-            'PSEO_UPDATE_AVAILABLE'   => $updateResult->isUpdateAvailable(),
-            'PSEO_UPDATE_AHEAD'       => $updateResult->isAhead(),
-            'PSEO_UPDATE_CURRENT'     => ($updateResult->getStatus() === UpdateResult::STATUS_UP_TO_DATE),
-            'PSEO_UPDATE_UNAVAILABLE' => ($updateResult->getStatus() === UpdateResult::STATUS_UNAVAILABLE),
-            'PSEO_LATEST_VERSION'     => $updateResult->getLatestVersion(),
-            'PSEO_RELEASE_URL'        => $updateResult->getReleaseUrl(),
-            'PSEO_DOWNLOAD_URL'       => $updateResult->getDownloadUrl(),
-            'PSEO_CHECKED_AT'         => $updateResult->getCheckedAt() > 0 ? $user->format_date($updateResult->getCheckedAt()) : '',
-            'U_CHECK_UPDATES'         => $this->u_action . '&amp;mode=dashboard&amp;check_updates=1',
-            'S_MANUAL_CHECKED'        => $isManualCheck,
         ]);
     }
 
@@ -416,14 +405,9 @@ class main_module
                         'group'      => $oldConfigValues['seo_pattern_group'],
                     ];
 
-                    // Snapshot current route cache file content
-                    $storeDir = ($phpbb_root_path ?? './') . 'ext/phpbbseo/framework/store/';
-                    $targetRouteFile = $storeDir . 'compiled_routes.php';
-                    $oldRouteFileContent = file_exists($targetRouteFile) ? @file_get_contents($targetRouteFile) : null;
-
                     try {
-                        // 1. Stage & compile new routes to verified artifact, atomically replace compiled_routes.php
-                        $routeCompiler->compileAndDump($submittedPatterns, $prevPatterns, (bool) $legacyUsu);
+                        // 1. Validate patterns in memory and purge phpBB router cache
+                        $routeCompiler->compileAndWrite($submittedPatterns, (bool) $legacyUsu);
 
                         // 2. Persist previously active patterns and new configuration to phpBB DB
                         foreach ($prevPatterns as $res => $prevVal) {
@@ -433,8 +417,6 @@ class main_module
                         $config->set('seo_permalink_preset', 'custom');
                         $config->set('phpbbseo_legacy_usu_enabled', (string) $legacyUsu);
                         $config->set('seo_migration_redirect_enabled', (string) $migrationRedirect);
-
-
                         $config->set('seo_migration_preserve_ids', (string) $migrationPreserve);
                         $config->set('seo_migration_platforms', $migrationPlatformsStr);
                         $config->set('seo_transliterate_slugs', (string) $transliterateSlugs);
@@ -445,15 +427,13 @@ class main_module
                         $config->set('seo_pattern_member', $patternMember);
                         $config->set('seo_pattern_group', $patternGroup);
 
+                        $routeCompiler->compileAndWrite($submittedPatterns, (bool) $legacyUsu);
+
                         trigger_error($user->lang('SEO_PERMALINKS_SAVED') . adm_back_link($this->u_action));
                     } catch (\Throwable $e) {
-                        // Complete bidirectional rollback: restore old config & restore old route cache
+                        // Complete rollback: restore old config & refresh router cache
                         foreach ($oldConfigValues as $k => $v) {
                             $config->set($k, $v);
-                        }
-
-                        if ($oldRouteFileContent !== null) {
-                            @file_put_contents($targetRouteFile, $oldRouteFileContent);
                         }
 
                         $errors[] = $e->getMessage();
@@ -558,9 +538,9 @@ class main_module
                     $descMaxLen = 155;
                 }
 
-                // Basic validation: patterns must not contain raw script tags or control characters
-                foreach (['home_title' => $homeTitle, 'forum_title' => $forumTitle, 'topic_title' => $topicTitle, 'member_title' => $memberTitle] as $field => $val) {
-                    if (str_contains($val, '<script') || str_contains($val, '</script>')) {
+                // Basic validation: patterns must not contain script tags or 4-byte supplementary UTF-8 characters
+                foreach (['home_title' => $homeTitle, 'home_desc' => $homeDesc, 'forum_title' => $forumTitle, 'topic_title' => $topicTitle, 'member_title' => $memberTitle] as $field => $val) {
+                    if (stripos($val, '<script') !== false || stripos($val, '</script') !== false || preg_match('/[\x{10000}-\x{10FFFF}]/u', $val)) {
                         $errors[] = sprintf($user->lang('SEO_ERR_INVALID_CHARS'), $field);
                     }
                 }
@@ -625,11 +605,11 @@ class main_module
             'TOPIC_TITLE'          => $curTopicTitle,
             'MEMBER_TITLE'         => $curMemberTitle,
             'DESC_MAX_LEN'         => $curDescMaxLen,
-            'PREVIEW_HOME_TITLE'   => $previewHomeTitle,
-            'PREVIEW_HOME_DESC'    => $previewHomeDesc,
-            'PREVIEW_FORUM_TITLE'  => $previewForumTitle,
-            'PREVIEW_TOPIC_TITLE'  => $previewTopicTitle,
-            'PREVIEW_MEMBER_TITLE' => $previewMemberTitle,
+            'PREVIEW_HOME_TITLE'   => utf8_htmlspecialchars($previewHomeTitle),
+            'PREVIEW_HOME_DESC'    => utf8_htmlspecialchars($previewHomeDesc),
+            'PREVIEW_FORUM_TITLE'  => utf8_htmlspecialchars($previewForumTitle),
+            'PREVIEW_TOPIC_TITLE'  => utf8_htmlspecialchars($previewTopicTitle),
+            'PREVIEW_MEMBER_TITLE' => utf8_htmlspecialchars($previewMemberTitle),
             'TOKEN_BOARD_NAME'     => '{board_name}',
             'TOKEN_SITE_DESC'      => '{site_desc}',
             'TOKEN_PAGE'           => '{page}',
@@ -726,7 +706,7 @@ class main_module
         $curUrlsPerFile   = (int) ($config['seo_sitemap_urls_per_file'] ?? 50000);
 
         $stats = $repository->getSitemapStats($curUrlsPerFile);
-        $sitemapUrl = $urlGenerator->getBoardUrl() . 'sitemap.xml';
+        $sitemapUrl = $urlGenerator->getBoardUrl() . $urlGenerator->getFrontPrefix() . 'sitemap.xml';
 
         $backfillEndpoint = '';
         if ($container->has('controller.helper')) {
@@ -772,33 +752,6 @@ class main_module
         /** @var \phpbbseo\framework\SafeUninstall\SafeUninstallManager $safeUninstall */
         $safeUninstall = $container->get('phpbbseo.framework.safe_uninstall.manager');
 
-        $successMsg = '';
-        $errorMsg = '';
-
-        if ($request->is_set_post('action_prepare')) {
-            if (!check_form_key('acp_seo_safe_uninstall')) {
-                $errorMsg = $user->lang('FORM_INVALID');
-            } else {
-                try {
-                    $safeUninstall->prepare();
-                    $successMsg = $user->lang('SEO_SAFE_UNINSTALL_PREPARED_SUCCESS');
-                } catch (\Throwable $e) {
-                    $errorMsg = $e->getMessage();
-                }
-            }
-        } elseif ($request->is_set_post('action_restore')) {
-            if (!check_form_key('acp_seo_safe_uninstall')) {
-                $errorMsg = $user->lang('FORM_INVALID');
-            } else {
-                try {
-                    $safeUninstall->restore();
-                    $successMsg = $user->lang('SEO_SAFE_UNINSTALL_RESTORED_SUCCESS');
-                } catch (\Throwable $e) {
-                    $errorMsg = $e->getMessage();
-                }
-            }
-        }
-
         $analysis = $safeUninstall->analyze();
 
         $template->assign_vars([
@@ -808,18 +761,10 @@ class main_module
             'TOTAL_FAMILIES'       => $analysis['total_families'],
             'BOARD_BASE_PATH'      => $analysis['board_base_path'],
             'S_HTACCESS_EXISTS'    => $analysis['htaccess_exists'],
-            'S_HTACCESS_WRITABLE'  => $analysis['htaccess_writable'],
-            'S_IS_PREPARED'        => $analysis['is_prepared'],
             'HTACCESS_RULES'       => utf8_htmlspecialchars($safeUninstall->generateHtaccessRules()),
             'NGINX_RULES'          => utf8_htmlspecialchars($safeUninstall->generateNginxRules()),
-            'S_SUCCESS'            => !empty($successMsg),
-            'SUCCESS_MSG'          => $successMsg,
-            'S_ERROR'              => !empty($errorMsg),
-            'ERROR_MSG'            => $errorMsg,
             'U_ACTION'             => $this->u_action,
         ]);
-
-        add_form_key('acp_seo_safe_uninstall');
     }
 
     private function generatePreview(UrlPatternCompiler $compiler, string $pattern, string $slug, int $id): string

@@ -138,7 +138,7 @@ class SitemapRepository
             FROM ' . $this->topicsTable . ' t
             INNER JOIN ' . $this->slugsTable . ' s
                 ON s.resource_type = 2 AND s.resource_id = t.topic_id
-            WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR t.topic_type = 3)
+            WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
               AND t.topic_visibility = 1
               AND s.slug != \'\'';
 
@@ -187,7 +187,7 @@ class SitemapRepository
                 FROM ' . $this->topicsTable . ' t
                 INNER JOIN ' . $this->slugsTable . ' s
                     ON s.resource_type = 2 AND s.resource_id = t.topic_id
-                WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR t.topic_type = 3)
+                WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
                   AND t.topic_visibility = 1
                   AND s.slug != \'\'
                   AND t.topic_id > ' . (int) $lastTopicId . '
@@ -252,7 +252,7 @@ class SitemapRepository
             FROM ' . $this->topicsTable . ' t
             INNER JOIN ' . $this->slugsTable . ' s
                 ON s.resource_type = 2 AND s.resource_id = t.topic_id
-            WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR t.topic_type = 3)
+            WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
               AND t.topic_visibility = 1
               AND s.slug != \'\'
               AND t.topic_id >= ' . (int) $startId . '
@@ -300,7 +300,7 @@ class SitemapRepository
                 FROM ' . $this->topicsTable . ' t
                 LEFT JOIN ' . $this->slugsTable . ' s
                     ON s.resource_type = 2 AND s.resource_id = t.topic_id
-                WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR t.topic_type = 3)
+                WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
                   AND t.topic_visibility = 1
                   AND (s.slug IS NULL OR s.slug = \'\')';
             $mRes = $this->db->sql_query($missingSql);

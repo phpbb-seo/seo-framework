@@ -5,28 +5,29 @@ Modern, enterprise-grade Search Engine Optimization infrastructure for phpBB.
 [![phpBB Version](https://img.shields.io/badge/phpBB-3.3.0--3.3.15+-blue.svg)](https://www.phpbb.com/)
 [![PHP Version](https://img.shields.io/badge/PHP-8.1%20%7C%208.2%20%7C%208.3%20%7C%208.4-777bb4.svg)](https://php.net/)
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0--only-green.svg)](LICENSE)
-[![GitHub Release](https://img.shields.io/github/v/release/phpbb-seo/seo-framework.svg)](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.3.2)
+[![GitHub Release](https://img.shields.io/github/v/release/phpbb-seo/seo-framework.svg)](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.0)
 
 ---
 
 ## Overview
 
-**phpBB SEO Framework (Lite Edition)** is the official search engine optimization extension for phpBB 3.3.x communities. Architected for speed, clean software design, and strict standards compliance, it delivers a zero-SQL hot-path URL rewrite engine, automated metadata generation, keyset-streamed XML sitemaps with constant memory footprint, built-in multi-platform 301 migration, high-performance static asset delivery, and a high-performance bulk slug backfill engine.
+**phpBB SEO Framework (Lite Edition)** is the official search engine optimization extension for phpBB 3.3.x communities. Architected for speed, clean software design, and strict phpBB CDB & Extension Pre-Validator (EPV) compliance, it delivers a zero-SQL hot-path URL rewrite engine routed natively through phpBB's Symfony front controller (`app.php`), automated metadata generation, keyset-streamed XML sitemaps with constant memory footprint, built-in multi-platform 301 migration, and a high-performance bulk slug backfill engine.
 
 * **Official Website**: [https://www.phpbbseo.com/](https://www.phpbbseo.com/)
 * **GitHub Repository**: [https://github.com/phpbb-seo/seo-framework](https://github.com/phpbb-seo/seo-framework)
-* **Latest Release**: [v1.3.2](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.3.2)
+* **Latest Release**: [v1.4.0](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.0)
 
 ---
 
 ## Core Features (Lite Edition)
 
-### 🔗 Zero-SQL SEO URL Engine
-* **Zero Database Queries on Hot Path**: Runtime outbound link rewriting through `append_sid()` operates entirely in-memory with **0 SQL queries**.
-* **Configurable Permalinks**: Flexible URL pattern templates for Forums, Topics, Member Profiles, and Usergroups (Modern, Compact, Classic, and fully customizable structures).
+### 🔗 Zero-SQL SEO URL Engine & Native Symfony Routing
+* **Native `app.php` Integration (Zero Core Modifications)**: Inbound SEO URLs for Forums, Topics, Member Profiles, Groups, and Legacy patterns are registered via Symfony `DynamicRouteLoader` and served through native phpBB controllers (`ForumController`, `TopicController`, `MemberController`, `LegacyRedirectController`) without modifying `.htaccess` or core phpBB files.
+* **Zero Database Queries on Hot Path**: Runtime outbound link rewriting through `append_sid()` operates entirely in-memory with **0 SQL queries**, backed by phpBB's native cache service.
+* **Configurable Permalinks**: Flexible URL pattern templates for Forums, Topics, Member Profiles, and Usergroups (Modern, Compact, Classic, and fully customizable structures), with full support for both URL rewriting (`mod_rewrite` enabled) and fallback `app.php` mode (`enable_mod_rewrite = 0`).
 * **Persistent Slug Read-Model**: Authoritative slug index ensuring stable, deterministic URL resolution without altering phpBB core database tables.
+* **Strict ACL & Visibility Isolation**: Topic, forum, member, and group slugs are permission-checked (`f_read`, `m_approve`, forum passwords, `u_viewprofile`, `GROUP_HIDDEN`) before any canonical redirect or slug disclosure.
 * **Automatic 301 Canonical Redirects**: Seamlessly redirects legacy native URLs (`viewtopic.php?t=123`, `viewforum.php?f=4`), altered slugs, and outdated URL structures to current canonical locations.
-* **Pre-Bootstrap Router**: Dedicated standalone routing handler (`rewrite.php`) intercepting inbound requests before full application initialization for blazing fast responses.
 * **Administrative Path Isolation**: Strict isolation guards guaranteeing that URLs and requests targeting ACP (`adm/`, `IN_ADMIN`), MCP (`mcp.php`), or UCP (`ucp.php`) are never rewritten, preserving native administrative pagination and actions.
 * **Query Parameter Healing**: Automatic normalization and healing of malformed query attachments (e.g. `/&view=print` or `/&bookmark=1`), ensuring seamless compatibility across phpBB templates.
 
@@ -35,11 +36,6 @@ Modern, enterprise-grade Search Engine Optimization infrastructure for phpBB.
 * **Legacy Ultimate SEO URL (USU) Support**: Full backward compatibility resolving and 301-redirecting historical `.html`, `.htm`, extensionless, underscore-based, and nested directory USU patterns.
 * **Symfony Route Collision Guard**: Candidate legacy URLs are validated against phpBB's Symfony route collection to prevent shadowing core routes or third-party extensions.
 * **Configurable Admin Toggles**: Independent ACP switches for each legacy platform to eliminate runtime overhead for unneeded patterns.
-
-### ⚡ High-Performance Static Asset Delivery & 404 Fast-Path
-* **Zero-Redirect Direct Asset Streaming**: Misplaced or rewritten theme/extension static assets are delivered directly (`200 OK`) with full HTTP caching (`Cache-Control: public, max-age=31536000, immutable`, `ETag`, `Last-Modified`, `304 Not Modified`, and GZIP compression).
-* **Lightweight 404 Fast-Path**: Missing static assets (`.png`, `.jpg`, `.js`, `.css`, `.woff2`, etc.) receive an instant ~15ms HTTP 404 before full phpBB session boot, eliminating session locking contention and server stalls.
-* **Extensible Pro Fast-Path Hooks**: Pre-boot router hooks enabling Pro features (such as `/llms.txt` cache serving) to deliver payloads with zero database queries.
 
 ### 🗺️ Keyset-Streamed XML Sitemap Suite
 * **Sitemaps Protocol 0.9 Compliant**: Fully compatible with Google Search Console, Bing Webmaster Tools, and Yandex.
@@ -57,9 +53,9 @@ Modern, enterprise-grade Search Engine Optimization infrastructure for phpBB.
 * **Configurable Latin Diacritics Transliteration**: Optional ACP toggle utilizing Unicode Form D decomposition to convert accented Latin characters (`é`, `ö`, `ñ`) into clean ASCII while strictly preserving non-Latin scripts.
 
 ### 🛡️ ACP Safe Uninstall Suite
-* **Pre-Flight Diagnostics**: Inspects server rewrite capabilities, active slug counts, and system states before deactivation.
-* **Automated `.htaccess` Fallback Preview**: Generates clean fallback rewrite rules and allows reviewing removal steps with automatic backup recovery.
-* **Clean Deactivation**: Automatically unlinks compiled route caches and temporary stores upon deactivation.
+* **Pre-Flight Diagnostics**: Inspects server rewrite capabilities, active slug counts, and reversibility of URL patterns before deactivation.
+* **Read-Only Fallback Rules Preview**: Generates clean Apache, LiteSpeed, and Nginx HTTP 301 fallback redirect rules for manual copy without modifying `.htaccess` or core phpBB files.
+* **Clean Deactivation**: Automatically unlinks temporary cache entries in phpBB's cache service upon deactivation.
 
 ---
 
@@ -70,12 +66,12 @@ phpBB SEO Framework is designed with a unified, extensible architecture. The Lit
 | Feature / Capability | Lite Edition | Pro Edition |
 | :--- | :---: | :---: |
 | **Zero-SQL SEO URL Hot Path** | ✅ Included | ✅ Included |
+| **Native Symfony `app.php` Routing (Zero `.htaccess` Edits)** | ✅ Included | ✅ Included |
 | **Persistent Slug Read-Model** | ✅ Included | ✅ Included |
 | **Canonical 301 Redirections** | ✅ Included | ✅ Included |
 | **Configurable Permalinks (Modern, Compact, Classic, Custom)** | ✅ Included | ✅ Included |
 | **Multi-Platform 301 Migration (XenForo, vB, MyBB, SMF, USU)** | ✅ Included | ✅ Included |
 | **Administrative Path Isolation (ACP, MCP, UCP)** | ✅ Included | ✅ Included |
-| **High-Performance Static Asset Delivery & 404 Fast-Path** | ✅ Included | ✅ Included |
 | **Keyset-Streamed XML Sitemaps (Symfony StreamedResponse)** | ✅ Included | ✅ Included |
 | **Dynamic Titles & Meta Engine** | ✅ Included | ✅ Included |
 | **Unicode UTF-8 & Diacritics Transliteration** | ✅ Included | ✅ Included |
@@ -112,50 +108,52 @@ Learn more about the Pro Edition at [https://www.phpbbseo.com/](https://www.phpb
 
 ### Fresh Installation
 
-1. Download the latest release package (`phpbbseo_framework_1.2.5.zip`) from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page.
+1. Download the latest release package (`phpbbseo_framework_1.4.0.zip`) from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page.
 2. Extract the archive and upload the files to your phpBB installation so the directory path is:
    ```text
    ext/phpbbseo/framework/
    ```
-3. Configure your web server rewrite rules:
+3. Ensure your web server routes non-file requests to phpBB's standard `app.php` front controller (no extension-specific `.htaccess` or `rewrite.php` rules are required):
 
    #### Apache / LiteSpeed
-   Add the following directives to your phpBB root `.htaccess` file:
+   phpBB's stock `.htaccess` already includes the required rule out of the box:
    ```apache
    <IfModule mod_rewrite.c>
        RewriteEngine On
        RewriteCond %{REQUEST_FILENAME} !-f
        RewriteCond %{REQUEST_FILENAME} !-d
-       RewriteRule ^(.*)$ ext/phpbbseo/framework/rewrite.php [QSA,L]
+       RewriteRule ^(.*)$ app.php [QSA,L]
    </IfModule>
    ```
+   *(If URL rewriting is disabled in **ACP &raquo; Server settings &raquo; Enable URL Rewriting**, SEO URLs still work cleanly via `/app.php/forum/...` and `/app.php/topic/...`.)*
 
    #### Nginx (Domain Root)
-   Add the following directive inside your server configuration block:
+   Add the standard phpBB front-controller directive inside your server configuration block:
    ```nginx
    location / {
-       try_files $uri $uri/ /ext/phpbbseo/framework/rewrite.php?$query_string;
+       try_files $uri $uri/ /app.php?$query_string;
    }
    ```
 
    #### Nginx (Subdirectory, e.g. `/forum/`)
    ```nginx
    location /forum/ {
-       try_files $uri $uri/ /forum/ext/phpbbseo/framework/rewrite.php?$query_string;
+       try_files $uri $uri/ /forum/app.php?$query_string;
    }
    ```
 
 4. Open the **Administration Control Panel (ACP)** and navigate to:  
    **Customise** &raquo; **Manage Extensions**
 5. Locate **phpBB SEO Framework** under *Disabled Extensions* and click **Enable**.
-6. Navigate to the new **SEO Framework** tab in the ACP to configure your settings.
+6. Navigate to the **Extensions** &raquo; **SEO Framework** tab in the ACP to configure your settings.
 
-### Upgrading an Existing Installation
+### Upgrading from v1.3.x or Earlier
 
-1. In the ACP, navigate to **Customise** &raquo; **Manage Extensions**, find **phpBB SEO Framework**, and click **Disable** (do *not* click delete data).
-2. Upload the new files to `ext/phpbbseo/framework/`, overwriting existing files.
-3. Click **Enable** on **phpBB SEO Framework**.
-4. Purge the board cache from **ACP** &raquo; **General** &raquo; **Purge the cache**.
+1. In the ACP, navigate to **Customise** &raquo; **Manage Extensions**, find **phpBB SEO Framework**, and click **Disable** (do *not* click *Delete data*).
+2. Remove the old `ext/phpbbseo/framework/` directory (or ensure obsolete files such as `rewrite.php`, `Update/`, and `store/` are removed) and upload the new `1.4.0` files to `ext/phpbbseo/framework/`.
+3. If your root `.htaccess` (or Nginx config) previously pointed to `ext/phpbbseo/framework/rewrite.php` or contained a `# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback` block from `1.3.x`, restore it to phpBB's stock `RewriteRule ^(.*)$ app.php [QSA,L]` rule.
+4. Click **Enable** on **phpBB SEO Framework** in **Customise** &raquo; **Manage Extensions**.
+5. Purge the board cache from **ACP** &raquo; **General** &raquo; **Purge the cache**.
 
 ---
 

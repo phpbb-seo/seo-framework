@@ -3,414 +3,161 @@ declare(strict_types=1);
 
 namespace phpbbseo\framework\SafeUninstall;
 
-use phpbb\config\config;
-use phpbb\cache\driver\driver_interface as cache_driver;
+use phpbbseo\framework\Configuration\ConfigurationProvider;
 use phpbbseo\framework\Rewrite\PermalinkConfiguration;
-use phpbbseo\framework\Rewrite\RouteCacheCompiler;
+use phpbbseo\framework\Url\SlugGeneratorInterface;
+use phpbbseo\framework\Url\DefaultSlugGenerator;
+use phpbb\config\config;
 
 /**
- * Manages Safe Uninstall preparation, fallback rule generation, and restoration.
+ * Read-only Safe Uninstall analyzer & 301 fallback rule generator.
  *
- * Ensures that if phpBB SEO Framework Lite is disabled or uninstalled,
- * all existing SEO URLs permanently 301-redirect to native phpBB scripts
- * directly via the web server with zero PHP dependencies.
+ * Never modifies root .htaccess or any files on disk. Provides copy-paste
+ * Apache and Nginx HTTP 301 redirect rules if an administrator ever disables
+ * SEO URLs and wants historical URLs redirected back to native phpBB endpoints.
  */
 class SafeUninstallManager
 {
-    public const MARKER_START = '# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback';
-    public const MARKER_END   = '# END phpBB SEO Framework Lite - Safe Uninstall Fallback';
+	private readonly SlugGeneratorInterface $slugGenerator;
 
-    private string $phpbbRootPath;
+	public function __construct(
+		private readonly string $phpbbRootPath,
+		private readonly PermalinkConfiguration $permalinkConfig,
+		private readonly config $config,
+		private readonly ?ConfigurationProvider $configProvider = null,
+		?SlugGeneratorInterface $slugGenerator = null
+	) {
+		$this->slugGenerator = $slugGenerator ?? new DefaultSlugGenerator(null, $this->configProvider);
+	}
 
-    public function __construct(
-        string $phpbbRootPath,
-        private readonly ?PermalinkConfiguration $permalinkConfig = null,
-        private readonly ?config $config = null,
-        private readonly ?cache_driver $cacheDriver = null,
-        private readonly ?RouteCacheCompiler $routeCompiler = null
-    ) {
-        $this->phpbbRootPath = rtrim(str_replace('\\', '/', $phpbbRootPath), '/') . '/';
-    }
+	/**
+	 * Analyzes current permalink configuration and board state (read-only).
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function analyze(): array
+	{
+		$forumPattern = $this->permalinkConfig->getPattern('forum');
+		$topicPattern = $this->permalinkConfig->getPattern('topic');
+		$memberPattern = $this->permalinkConfig->getPattern('member');
+		$groupPattern = $this->permalinkConfig->getPattern('group');
 
-    /**
-     * Resolves the absolute path to the root .htaccess file.
-     */
-    public function getHtaccessPath(): string
-    {
-        return $this->phpbbRootPath . '.htaccess';
-    }
+		$patterns = [
+			'forum'  => $forumPattern,
+			'topic'  => $topicPattern,
+			'member' => $memberPattern,
+			'group'  => $groupPattern,
+		];
 
-    /**
-     * Checks if .htaccess exists.
-     */
-    public function isHtaccessAvailable(): bool
-    {
-        return file_exists($this->getHtaccessPath());
-    }
+		$reversibleCount = 0;
+		foreach ($patterns as $pat) {
+			if (str_contains($pat, '{id}')) {
+				$reversibleCount++;
+			}
+		}
 
-    /**
-     * Checks if .htaccess is writable by PHP.
-     */
-    public function isHtaccessWritable(): bool
-    {
-        $path = $this->getHtaccessPath();
-        return file_exists($path) ? is_writable($path) : is_writable($this->phpbbRootPath);
-    }
+		$scriptPath = trim((string) ($this->config['script_path'] ?? ''), '/');
+		$boardBasePath = $scriptPath === '' ? '/' : '/' . $scriptPath . '/';
 
-    /**
-     * Checks if Safe Uninstall fallback rules are currently present in .htaccess.
-     */
-    public function isPrepared(): bool
-    {
-        if (!$this->isHtaccessAvailable()) {
-            return false;
-        }
+		$htaccessPath = rtrim($this->phpbbRootPath, '/\\') . DIRECTORY_SEPARATOR . '.htaccess';
+		$htaccessExists = is_file($htaccessPath);
 
-        $content = (string) file_get_contents($this->getHtaccessPath());
-        return str_contains($content, self::MARKER_START);
-    }
+		$isEnabled = ((string) ($this->config['seo_enable'] ?? '0') === '1');
 
-    /**
-     * Resolves the board base path for RewriteBase (e.g. "/phpbb/" or "/").
-     */
-    public function getBoardBasePath(): string
-    {
-        if (function_exists('generate_board_url')) {
-            $path = (string) parse_url(generate_board_url(), PHP_URL_PATH);
-            $trimmed = '/' . trim($path, '/');
-            return ($trimmed === '/') ? '/' : $trimmed . '/';
-        }
+		return [
+			'active_preset'     => (string) ($this->config['seo_permalink_preset'] ?? 'modern'),
+			'is_reversible'     => ($reversibleCount === count($patterns)),
+			'reversible_count'  => $reversibleCount,
+			'total_families'    => count($patterns),
+			'board_base_path'   => $boardBasePath,
+			'htaccess_exists'   => $htaccessExists,
+			'htaccess_writable' => false,
+			'is_prepared'       => false,
+			'is_active'         => $isEnabled,
+			'patterns'          => $patterns,
+		];
+	}
 
-        $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-        $dir = dirname($scriptName);
-        $trimmed = '/' . trim($dir, '/');
-        return ($trimmed === '/') ? '/' : $trimmed . '/';
-    }
+	/**
+	 * Checks whether SEO routing is currently enabled in board configuration.
+	 */
+	public function isRewriteActiveInBoard(): bool
+	{
+		return ((string) ($this->config['seo_enable'] ?? '0') === '1');
+	}
 
-    /**
-     * Performs an inspection of the current installation and URL families.
-     *
-     * @return array<string, mixed>
-     */
-    public function analyze(): array
-    {
-        $activePreset = $this->permalinkConfig->getActivePreset();
-        $families = [
-            'topic'      => ['pattern' => $this->permalinkConfig->getPattern('topic'), 'target' => 'viewtopic.php?t={id}'],
-            'topic_page' => ['pattern' => $this->permalinkConfig->getPattern('topic_page'), 'target' => 'viewtopic.php?t={id}&seo_page={page}'],
-            'forum'      => ['pattern' => $this->permalinkConfig->getPattern('forum'), 'target' => 'viewforum.php?f={id}'],
-            'forum_page' => ['pattern' => $this->permalinkConfig->getPattern('forum_page'), 'target' => 'viewforum.php?f={id}&seo_page={page}'],
-            'member'     => ['pattern' => $this->permalinkConfig->getPattern('member'), 'target' => 'memberlist.php?mode=viewprofile&u={id}'],
-            'group'      => ['pattern' => $this->permalinkConfig->getPattern('group'), 'target' => 'memberlist.php?mode=group&g={id}'],
-        ];
+	/**
+	 * Generates Apache 301 redirect rules for admins who disable SEO URLs.
+	 */
+	public function generateHtaccessRules(): string
+	{
+		$scriptPath = trim((string) ($this->config['script_path'] ?? ''), '/');
+		$base = $scriptPath === '' ? '/' : '/' . $scriptPath . '/';
 
-        $reversibleCount = 0;
-        $unreversible = [];
+		$forumRegex = $this->patternToApacheRegex($this->permalinkConfig->getPattern('forum'));
+		$topicRegex = $this->patternToApacheRegex($this->permalinkConfig->getPattern('topic'));
+		$memberRegex = $this->patternToApacheRegex($this->permalinkConfig->getPattern('member'));
+		$groupRegex = $this->patternToApacheRegex($this->permalinkConfig->getPattern('group'));
 
-        foreach ($families as $type => $data) {
-            if (str_contains($data['pattern'], '{id}')) {
-                $reversibleCount++;
-            } else {
-                $unreversible[] = $type;
-            }
-        }
+		$lines = [
+			'# phpBB SEO Framework - Safe Uninstall 301 Redirect Rules (Apache)',
+			'# Place BEFORE phpBB\'s default "RewriteRule ^(.*)$ app.php [QSA,L]" if you disable this extension.',
+			'<IfModule mod_rewrite.c>',
+			'RewriteEngine On',
+			'RewriteBase ' . $base,
+			'',
+			'RewriteRule ' . $topicRegex . ' viewtopic.php?t=$1 [R=301,L,QSA]',
+			'RewriteRule ' . $forumRegex . ' viewforum.php?f=$1 [R=301,L,QSA]',
+			'RewriteRule ' . $memberRegex . ' memberlist.php?mode=viewprofile&u=$1 [R=301,L,QSA]',
+			'RewriteRule ' . $groupRegex . ' memberlist.php?mode=group&g=$1 [R=301,L,QSA]',
+			'</IfModule>',
+		];
 
-        $isReversible = (count($unreversible) === 0);
+		return implode("\n", $lines);
+	}
 
-        return [
-            'active_preset'        => $activePreset,
-            'is_reversible'        => $isReversible,
-            'reversible_count'     => $reversibleCount,
-            'total_families'       => count($families),
-            'unreversible'         => $unreversible,
-            'families'             => $families,
-            'board_base_path'      => $this->getBoardBasePath(),
-            'htaccess_exists'      => $this->isHtaccessAvailable(),
-            'htaccess_writable'    => $this->isHtaccessWritable(),
-            'is_prepared'          => $this->isPrepared(),
-            'is_rewrite_active'    => $this->isLiteRewriteActiveInHtaccess(),
-        ];
-    }
+	/**
+	 * Generates Nginx 301 redirect rules for admins who disable SEO URLs.
+	 */
+	public function generateNginxRules(): string
+	{
+		$scriptPath = trim((string) ($this->config['script_path'] ?? ''), '/');
+		$prefix = $scriptPath === '' ? '' : '/' . $scriptPath;
 
-    /**
-     * Checks if the active rewrite.php rule is currently present in .htaccess.
-     */
-    public function isLiteRewriteActiveInHtaccess(): bool
-    {
-        if (!$this->isHtaccessAvailable()) {
-            return false;
-        }
+		$forumRegex = $this->patternToNginxRegex($this->permalinkConfig->getPattern('forum'));
+		$topicRegex = $this->patternToNginxRegex($this->permalinkConfig->getPattern('topic'));
+		$memberRegex = $this->patternToNginxRegex($this->permalinkConfig->getPattern('member'));
+		$groupRegex = $this->patternToNginxRegex($this->permalinkConfig->getPattern('group'));
 
-        $content = (string) file_get_contents($this->getHtaccessPath());
-        return (bool) preg_match('#ext/phpbbseo/framework/rewrite\.php#i', $content);
-    }
+		$lines = [
+			'# phpBB SEO Framework - Safe Uninstall 301 Redirect Rules (Nginx)',
+			'# Add inside your server {} block if you disable this extension.',
+			'rewrite ^' . $prefix . '/' . $topicRegex . '$ ' . $prefix . '/viewtopic.php?t=$1 permanent;',
+			'rewrite ^' . $prefix . '/' . $forumRegex . '$ ' . $prefix . '/viewforum.php?f=$1 permanent;',
+			'rewrite ^' . $prefix . '/' . $memberRegex . '$ ' . $prefix . '/memberlist.php?mode=viewprofile&u=$1 permanent;',
+			'rewrite ^' . $prefix . '/' . $groupRegex . '$ ' . $prefix . '/memberlist.php?mode=group&g=$1 permanent;',
+		];
 
-    /**
-     * Generates the standalone Apache/LiteSpeed .htaccess fallback rules block.
-     */
-    public function generateHtaccessRules(): string
-    {
-        $base = $this->getBoardBasePath();
+		return implode("\n", $lines);
+	}
 
-        $rules = [];
-        $rules[] = self::MARKER_START;
-        $rules[] = '<IfModule mod_rewrite.c>';
-        $rules[] = 'RewriteEngine On';
-        $rules[] = "RewriteBase {$base}";
-        $rules[] = '';
+	private function patternToApacheRegex(string $pattern): string
+	{
+		$clean = ltrim(trim($pattern), '/');
+		$quoted = preg_quote($clean, '#');
+		$quoted = str_replace('\{slug\}', '[^/]+', $quoted);
+		$quoted = str_replace('\{id\}', '([0-9]+)', $quoted);
+		$quoted = str_replace('\{page\}', '([0-9]+)', $quoted);
+		return '^' . $quoted . '$';
+	}
 
-        // 1. Topic Rules
-        $rules[] = '# 1. Topics (Paginated & Base)';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^topic/[^/]+-([0-9]+)/page[/-]([0-9]+)/?$ viewtopic.php?t=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^topic/[^/]+-([0-9]+)/?$ viewtopic.php?t=$1 [QSA,L,R=301]';
-        $rules[] = '';
-
-        // 2. Forum Rules
-        $rules[] = '# 2. Forums (Paginated & Base)';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^forum/[^/]+-([0-9]+)/page[/-]([0-9]+)/?$ viewforum.php?f=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^forum/[^/]+-([0-9]+)/?$ viewforum.php?f=$1 [QSA,L,R=301]';
-        $rules[] = '';
-
-        // 3. Member & Group Profiles
-        $rules[] = '# 3. Members & User Groups';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^member/[^/]+-([0-9]+)/?$ memberlist.php?mode=viewprofile&u=$1 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^group/[^/]+-([0-9]+)/?$ memberlist.php?mode=group&g=$1 [QSA,L,R=301]';
-        $rules[] = '';
-
-        // 4. Compact Preset Support
-        $rules[] = '# 4. Compact Preset Support';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^t/([0-9]+)/[^/]+/p/([0-9]+)/?$ viewtopic.php?t=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^t/([0-9]+)/[^/]+/?$ viewtopic.php?t=$1 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^f/([0-9]+)/[^/]+/p/([0-9]+)/?$ viewforum.php?f=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^f/([0-9]+)/[^/]+/?$ viewforum.php?f=$1 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^u/([0-9]+)/[^/]+/?$ memberlist.php?mode=viewprofile&u=$1 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^g/([0-9]+)/[^/]+/?$ memberlist.php?mode=group&g=$1 [QSA,L,R=301]';
-        $rules[] = '';
-
-        // 5. Classic Preset Support
-        $rules[] = '# 5. Classic Preset Support';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^.+?-t([0-9]+)-([0-9]+)\.html$ viewtopic.php?t=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^.+?-t([0-9]+)\.html$ viewtopic.php?t=$1 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^forum-([0-9]+)/.+?-([0-9]+)\.html$ viewforum.php?f=$1&seo_page=$2 [QSA,L,R=301]';
-        $rules[] = '';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-f';
-        $rules[] = 'RewriteCond %{REQUEST_FILENAME} !-d';
-        $rules[] = 'RewriteRule ^forum-([0-9]+)/.+\.html$ viewforum.php?f=$1 [QSA,L,R=301]';
-
-        $rules[] = '</IfModule>';
-        $rules[] = self::MARKER_END;
-
-        return implode("\n", $rules) . "\n";
-    }
-
-    /**
-     * Generates Nginx equivalent rewrite directives for manual inclusion.
-     */
-    public function generateNginxRules(): string
-    {
-        $base = rtrim($this->getBoardBasePath(), '/');
-        $prefix = ($base !== '') ? $base : '';
-
-        $rules = [];
-        $rules[] = '# phpBB SEO Framework Lite - Safe Uninstall Fallback (Nginx)';
-        $rules[] = "# Add these directives inside your server block:\n";
-        $rules[] = "rewrite ^{$prefix}/topic/[^/]+-([0-9]+)/page[/-]([0-9]+)/?$ {$prefix}/viewtopic.php?t=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/topic/[^/]+-([0-9]+)/?$ {$prefix}/viewtopic.php?t=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/forum/[^/]+-([0-9]+)/page[/-]([0-9]+)/?$ {$prefix}/viewforum.php?f=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/forum/[^/]+-([0-9]+)/?$ {$prefix}/viewforum.php?f=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/member/[^/]+-([0-9]+)/?$ {$prefix}/memberlist.php?mode=viewprofile&u=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/group/[^/]+-([0-9]+)/?$ {$prefix}/memberlist.php?mode=group&g=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/t/([0-9]+)/[^/]+/p/([0-9]+)/?$ {$prefix}/viewtopic.php?t=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/t/([0-9]+)/[^/]+/?$ {$prefix}/viewtopic.php?t=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/f/([0-9]+)/[^/]+/p/([0-9]+)/?$ {$prefix}/viewforum.php?f=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/f/([0-9]+)/[^/]+/?$ {$prefix}/viewforum.php?f=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/u/([0-9]+)/[^/]+/?$ {$prefix}/memberlist.php?mode=viewprofile&u=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/g/([0-9]+)/[^/]+/?$ {$prefix}/memberlist.php?mode=group&g=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/.+?-t([0-9]+)-([0-9]+)\\.html$ {$prefix}/viewtopic.php?t=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/.+?-t([0-9]+)\\.html$ {$prefix}/viewtopic.php?t=\$1 permanent;";
-        $rules[] = "rewrite ^{$prefix}/forum-([0-9]+)/.+?-([0-9]+)\\.html$ {$prefix}/viewforum.php?f=\$1&seo_page=\$2 permanent;";
-        $rules[] = "rewrite ^{$prefix}/forum-([0-9]+)/.+\\.html$ {$prefix}/viewforum.php?f=\$1 permanent;";
-
-        return implode("\n", $rules) . "\n";
-    }
-
-    /**
-     * Injects the fallback block into .htaccess and reverts rewrite.php to app.php.
-     *
-     * @throws \RuntimeException If .htaccess is not writable or update fails.
-     */
-    public function prepare(): bool
-    {
-        $path = $this->getHtaccessPath();
-        if (!$this->isHtaccessWritable()) {
-            throw new \RuntimeException('The root .htaccess file is not writable.');
-        }
-
-        $content = file_exists($path) ? (string) file_get_contents($path) : '';
-
-        // 1. Strip existing fallback block to prevent duplicates
-        $content = $this->stripExistingFallbackBlock($content);
-
-        // 2. Revert rewrite.php rule to native app.php rule
-        $content = preg_replace(
-            '#RewriteRule\s+\^\(\.\*\)\$\s+ext/phpbbseo/framework/rewrite\.php\s+\[QSA,L\]#i',
-            'RewriteRule ^(.*)$ app.php [QSA,L]',
-            $content
-        );
-
-        // 3. Generate new fallback block
-        $fallbackBlock = $this->generateHtaccessRules();
-
-        // 4. Insert fallback block right before RewriteRule ^(.*)$ app.php
-        $targetRuleRegex = '#(RewriteCond\s+%\{REQUEST_FILENAME\}\s+!-f\s*\r?\n\s*RewriteCond\s+%\{REQUEST_FILENAME\}\s+!-d\s*\r?\n\s*RewriteRule\s+\^\(\.\*\)\$\s+app\.php\s+\[QSA,L\])#i';
-        $escapedFallbackBlock = str_replace(['\\', '$'], ['\\\\', '\\$'], $fallbackBlock);
-
-        if (preg_match($targetRuleRegex, $content)) {
-            $content = preg_replace($targetRuleRegex, $escapedFallbackBlock . "\n\n$1", $content, 1);
-        } else {
-            // Prepend if main rule structure wasn't explicitly matched
-            $content = $fallbackBlock . "\n\n" . $content;
-        }
-
-        // 5. Write atomically
-        $this->writeHtaccessAtomically($path, $content);
-
-        // 6. Set configuration flags
-        $this->config->set('phpbbseo_safe_uninstall_prepared', '1');
-        $this->config->set('phpbbseo_framework_enable', '0');
-        $this->config->set('seo_rewrite_enable', '0');
-        $this->config->set('seo_rewrite_enabled', '0');
-
-        // 7. Write disabled marker to compiled routes
-        $storeDir = $this->phpbbRootPath . 'ext/phpbbseo/framework/store/';
-        if (is_dir($storeDir)) {
-            @file_put_contents($storeDir . 'compiled_routes.php', "<?php\n// Disabled extension route cache marker.\ndeclare(strict_types=1);\n\nreturn ['__disabled' => true];\n");
-        }
-
-        // 8. Purge cache driver if available
-        if ($this->cacheDriver !== null) {
-            $this->cacheDriver->purge();
-        }
-
-        return true;
-    }
-
-    /**
-     * Removes the fallback block from .htaccess and restores rewrite.php.
-     *
-     * @throws \RuntimeException If .htaccess is not writable or update fails.
-     */
-    public function restore(): bool
-    {
-        $path = $this->getHtaccessPath();
-        if (!$this->isHtaccessWritable()) {
-            throw new \RuntimeException('The root .htaccess file is not writable.');
-        }
-
-        $content = file_exists($path) ? (string) file_get_contents($path) : '';
-
-        // 1. Strip fallback block
-        $content = $this->stripExistingFallbackBlock($content);
-
-        // 2. Restore rewrite.php rule from app.php rule
-        $content = preg_replace(
-            '#RewriteRule\s+\^\(\.\*\)\$\s+app\.php\s+\[QSA,L\]#i',
-            'RewriteRule ^(.*)$ ext/phpbbseo/framework/rewrite.php [QSA,L]',
-            $content
-        );
-
-        // 3. Write atomically
-        $this->writeHtaccessAtomically($path, $content);
-
-        // 4. Update configuration flags
-        $this->config->set('phpbbseo_safe_uninstall_prepared', '0');
-        $this->config->set('phpbbseo_framework_enable', '1');
-        $this->config->set('seo_rewrite_enable', '1');
-        $this->config->set('seo_rewrite_enabled', '1');
-
-        // 5. Restore compiled routes
-        if ($this->permalinkConfig !== null && $this->routeCompiler !== null) {
-            $patterns = [
-                'forum'      => $this->permalinkConfig->getPattern('forum'),
-                'forum_page' => $this->permalinkConfig->getPattern('forum_page'),
-                'topic'      => $this->permalinkConfig->getPattern('topic'),
-                'topic_page' => $this->permalinkConfig->getPattern('topic_page'),
-                'member'     => $this->permalinkConfig->getPattern('member'),
-                'group'      => $this->permalinkConfig->getPattern('group'),
-            ];
-            $this->routeCompiler->compileAndDump($patterns);
-        }
-
-        // 6. Purge cache driver if available
-        if ($this->cacheDriver !== null) {
-            $this->cacheDriver->purge();
-        }
-
-        return true;
-    }
-
-    /**
-     * Strips any existing fallback block from the content string.
-     */
-    private function stripExistingFallbackBlock(string $content): string
-    {
-        $pattern = '#' . preg_quote(self::MARKER_START, '#') . '.*?' . preg_quote(self::MARKER_END, '#') . '\s*#s';
-        return (string) preg_replace($pattern, '', $content);
-    }
-
-    /**
-     * Writes .htaccess atomically with a temporary file and rename.
-     */
-    private function writeHtaccessAtomically(string $path, string $content): void
-    {
-        $tempFile = $path . '.tmp_' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tempFile, $content) === false) {
-            throw new \RuntimeException("Failed to write temporary .htaccess file: {$tempFile}");
-        }
-
-        if (!@rename($tempFile, $path)) {
-            @unlink($tempFile);
-            throw new \RuntimeException("Failed to atomically replace .htaccess at: {$path}");
-        }
-    }
+	private function patternToNginxRegex(string $pattern): string
+	{
+		$clean = ltrim(trim($pattern), '/');
+		$quoted = preg_quote($clean, '#');
+		$quoted = str_replace('\{slug\}', '[^/]+', $quoted);
+		$quoted = str_replace('\{id\}', '([0-9]+)', $quoted);
+		$quoted = str_replace('\{page\}', '([0-9]+)', $quoted);
+		return $quoted;
+	}
 }
