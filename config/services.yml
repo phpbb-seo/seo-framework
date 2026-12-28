@@ -275,63 +275,38 @@ services:
             - '%core.php_ext%'
             - '@phpbbseo.framework.context.entity_seo_context'
 
+    phpbbseo.framework.controller.core_delegate:
+        class: phpbbseo\framework\Controller\CorePageDelegate
+        arguments:
+            - '%core.root_path%'
+            - '%core.php_ext%'
+
     phpbbseo.framework.controller.forum:
         class: phpbbseo\framework\Controller\ForumController
         arguments:
-            - '@dbal.conn'
-            - '@auth'
             - '@user'
             - '@config'
             - '@request'
-            - '@template'
-            - '@dispatcher'
-            - '@controller.helper'
-            - '@pagination'
-            - '@content.visibility'
-            - '@cache'
-            - '@phpbbseo.framework.context.entity_seo_context'
             - '@phpbbseo.framework.controller.seo_helper'
-            - '%core.root_path%'
+            - '@phpbbseo.framework.controller.core_delegate'
             - '%core.php_ext%'
 
     phpbbseo.framework.controller.topic:
         class: phpbbseo\framework\Controller\TopicController
         arguments:
-            - '@dbal.conn'
-            - '@auth'
             - '@user'
             - '@config'
             - '@request'
-            - '@template'
-            - '@dispatcher'
-            - '@controller.helper'
-            - '@pagination'
-            - '@content.visibility'
-            - '@cache'
-            - '@profilefields.manager'
-            - '@phpbbseo.framework.context.entity_seo_context'
             - '@phpbbseo.framework.controller.seo_helper'
-            - '%core.root_path%'
+            - '@phpbbseo.framework.controller.core_delegate'
             - '%core.php_ext%'
 
     phpbbseo.framework.controller.member:
         class: phpbbseo\framework\Controller\MemberController
         arguments:
-            - '@dbal.conn'
-            - '@auth'
             - '@user'
-            - '@config'
             - '@request'
-            - '@template'
-            - '@dispatcher'
-            - '@controller.helper'
-            - '@pagination'
-            - '@group_helper'
-            - '@profilefields.manager'
-            - '@phpbbseo.framework.context.entity_seo_context'
-            - '@phpbbseo.framework.controller.seo_helper'
-            - '%core.root_path%'
-            - '%core.adm_relative_path%'
+            - '@phpbbseo.framework.controller.core_delegate'
             - '%core.php_ext%'
 
     phpbbseo.framework.controller.legacy:

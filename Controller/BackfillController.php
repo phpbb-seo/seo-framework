@@ -30,11 +30,13 @@ class BackfillController
      */
     public function batchAction(): Response
     {
+        $this->user->add_lang_ext('phpbbseo/framework', 'seo_common');
+
         // 1. Session & Registration Validation
         if (empty($this->user->data['is_registered']) || (int) ($this->user->data['user_type'] ?? 0) === USER_IGNORE) {
             return new JsonResponse([
                 'success' => false,
-                'error'   => 'Unauthorized session. Please log in.',
+                'error'   => $this->user->lang('SEO_ERR_UNAUTHORIZED'),
             ], Response::HTTP_FORBIDDEN);
         }
 
@@ -42,7 +44,7 @@ class BackfillController
         if (!$this->auth->acl_get('a_') || !$this->auth->acl_get('a_board')) {
             return new JsonResponse([
                 'success' => false,
-                'error'   => 'Access denied. Administrative privileges required.',
+                'error'   => $this->user->lang('SEO_ERR_FORBIDDEN'),
             ], Response::HTTP_FORBIDDEN);
         }
 

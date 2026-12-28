@@ -127,13 +127,13 @@ class DynamicRouteLoader extends Loader
 			$requirements['slug'] = '[^/]+';
 		}
 		if (str_contains($path, '{id}')) {
-			$requirements['id'] = '\d+';
+			$requirements['id'] = '\d{1,10}';
 		}
 		if (str_contains($path, '{page}')) {
-			$requirements['page'] = '\d+';
+			$requirements['page'] = '\d{1,10}';
 		}
 		if (str_contains($path, '{start}')) {
-			$requirements['start'] = '\d+';
+			$requirements['start'] = '\d{1,10}';
 		}
 
 		$defaults = array_merge(['_controller' => $controller], $extraDefaults);
@@ -158,34 +158,34 @@ class DynamicRouteLoader extends Loader
 		$opts = ['utf8' => true];
 
 		$usuRoutes = [
-			'phpbbseo_usu_topic_paged_sub' => ['/{prefix}/{slug}-t{id}-{start}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_topic_paged_sp_sub' => ['/{prefix}/{slug}-t{id}-s{start}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_topic_paged' => ['/{slug}-t{id}-{start}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_topic_paged_sp' => ['/{slug}-t{id}-s{start}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_topic_sub' => ['/{prefix}/{slug}-t{id}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_topic' => ['/{slug}-t{id}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_topic_id_paged' => ['/topic{id}-{start}.html', 'topic', ['id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_topic_id' => ['/topic{id}.html', 'topic', ['id' => '\d+']],
-			'phpbbseo_usu_t_id' => ['/t{id}.html', 'topic', ['id' => '\d+']],
+			'phpbbseo_usu_topic_paged_sub' => ['/{prefix}/{slug}-t{id}-{start}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_topic_paged_sp_sub' => ['/{prefix}/{slug}-t{id}-s{start}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_topic_paged' => ['/{slug}-t{id}-{start}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_topic_paged_sp' => ['/{slug}-t{id}-s{start}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_topic_sub' => ['/{prefix}/{slug}-t{id}.html', 'topic', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_topic' => ['/{slug}-t{id}.html', 'topic', ['slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_topic_id_paged' => ['/topic{id}-{start}.html', 'topic', ['id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_topic_id' => ['/topic{id}.html', 'topic', ['id' => '\d{1,10}']],
+			'phpbbseo_usu_t_id' => ['/t{id}.html', 'topic', ['id' => '\d{1,10}']],
 
-			'phpbbseo_usu_forum_paged_sub' => ['/{prefix}/{slug}-f{id}-{start}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_forum_paged_sp_sub' => ['/{prefix}/{slug}-f{id}-s{start}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_forum_paged' => ['/{slug}-f{id}-{start}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_forum_paged_sp' => ['/{slug}-f{id}-s{start}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_forum_sub' => ['/{prefix}/{slug}-f{id}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_forum' => ['/{slug}-f{id}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_forum_id_paged' => ['/forum{id}-{start}.html', 'forum', ['id' => '\d+', 'start' => '\d+']],
-			'phpbbseo_usu_forum_id' => ['/forum{id}.html', 'forum', ['id' => '\d+']],
-			'phpbbseo_usu_f_id' => ['/f{id}.html', 'forum', ['id' => '\d+']],
+			'phpbbseo_usu_forum_paged_sub' => ['/{prefix}/{slug}-f{id}-{start}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_forum_paged_sp_sub' => ['/{prefix}/{slug}-f{id}-s{start}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_forum_paged' => ['/{slug}-f{id}-{start}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_forum_paged_sp' => ['/{slug}-f{id}-s{start}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_forum_sub' => ['/{prefix}/{slug}-f{id}.html', 'forum', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_forum' => ['/{slug}-f{id}.html', 'forum', ['slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_forum_id_paged' => ['/forum{id}-{start}.html', 'forum', ['id' => '\d{1,10}', 'start' => '\d{1,10}']],
+			'phpbbseo_usu_forum_id' => ['/forum{id}.html', 'forum', ['id' => '\d{1,10}']],
+			'phpbbseo_usu_f_id' => ['/f{id}.html', 'forum', ['id' => '\d{1,10}']],
 
-			'phpbbseo_usu_member_u_sub' => ['/{prefix}/{slug}-u{id}.html', 'member', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_member_u' => ['/{slug}-u{id}.html', 'member', ['slug' => '[^/]+', 'id' => '\d+']],
-			'phpbbseo_usu_member_id' => ['/member{id}.html', 'member', ['id' => '\d+']],
-			'phpbbseo_usu_user_id' => ['/user{id}.html', 'member', ['id' => '\d+']],
-			'phpbbseo_usu_u_id' => ['/u{id}.html', 'member', ['id' => '\d+']],
+			'phpbbseo_usu_member_u_sub' => ['/{prefix}/{slug}-u{id}.html', 'member', ['prefix' => '.+', 'slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_member_u' => ['/{slug}-u{id}.html', 'member', ['slug' => '[^/]+', 'id' => '\d{1,10}']],
+			'phpbbseo_usu_member_id' => ['/member{id}.html', 'member', ['id' => '\d{1,10}']],
+			'phpbbseo_usu_user_id' => ['/user{id}.html', 'member', ['id' => '\d{1,10}']],
+			'phpbbseo_usu_u_id' => ['/u{id}.html', 'member', ['id' => '\d{1,10}']],
 
-			'phpbbseo_usu_post_id' => ['/post{id}.html', 'post', ['id' => '\d+']],
-			'phpbbseo_usu_p_id' => ['/p{id}.html', 'post', ['id' => '\d+']],
+			'phpbbseo_usu_post_id' => ['/post{id}.html', 'post', ['id' => '\d{1,10}']],
+			'phpbbseo_usu_p_id' => ['/p{id}.html', 'post', ['id' => '\d{1,10}']],
 		];
 
 		foreach ($usuRoutes as $name => [$path, $res, $reqs]) {

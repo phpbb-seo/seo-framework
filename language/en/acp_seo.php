@@ -213,6 +213,10 @@ $lang = array_merge($lang, [
     'SEO_TRANSLITERATE_SLUGS'             => 'Transliterate Accented Latin Characters',
     'SEO_TRANSLITERATE_SLUGS_EXPLAIN'     => 'When enabled, accented Latin characters (such as é, à, ö, ñ, ç) in topic and forum titles will be converted to basic ASCII equivalents (e, a, o, n, c) in URLs. Non-Latin scripts (such as Persian, Arabic, Cyrillic, Greek, Hebrew, CJK) remain fully preserved in their native characters.',
     'SEO_ERR_INVALID_CHARS'               => 'The field "%s" contains disallowed script tags or unsupported 4-byte Unicode characters.',
+    'SEO_REBUILD_PROCESSING'              => 'Processing...',
+    'SEO_REBUILD_PAUSED_SHORT'            => 'Paused',
+    'SEO_REBUILD_BTN_BUSY'                => 'Rebuilding...',
+    'SEO_REBUILD_INVALID_RESPONSE'        => 'Invalid response from server.',
 ]);
 
 

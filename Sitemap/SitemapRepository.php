@@ -140,6 +140,7 @@ class SitemapRepository
                 ON s.resource_type = 2 AND s.resource_id = t.topic_id
             WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
               AND t.topic_visibility = 1
+              AND t.topic_status <> 2
               AND s.slug != \'\'';
 
         $result = $this->db->sql_query($sql);
@@ -189,6 +190,7 @@ class SitemapRepository
                     ON s.resource_type = 2 AND s.resource_id = t.topic_id
                 WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
                   AND t.topic_visibility = 1
+                  AND t.topic_status <> 2
                   AND s.slug != \'\'
                   AND t.topic_id > ' . (int) $lastTopicId . '
                 ORDER BY t.topic_id ASC';
@@ -254,6 +256,7 @@ class SitemapRepository
                 ON s.resource_type = 2 AND s.resource_id = t.topic_id
             WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
               AND t.topic_visibility = 1
+              AND t.topic_status <> 2
               AND s.slug != \'\'
               AND t.topic_id >= ' . (int) $startId . '
             ORDER BY t.topic_id ASC';
@@ -302,6 +305,7 @@ class SitemapRepository
                     ON s.resource_type = 2 AND s.resource_id = t.topic_id
                 WHERE (' . $this->db->sql_in_set('t.forum_id', $guestForums) . ' OR (t.topic_type = 3 AND t.forum_id = 0))
                   AND t.topic_visibility = 1
+                  AND t.topic_status <> 2
                   AND (s.slug IS NULL OR s.slug = \'\')';
             $mRes = $this->db->sql_query($missingSql);
             $missingSlugs = (int) $this->db->sql_fetchfield('missing_count');

@@ -2,27 +2,27 @@
 
 Modern, enterprise-grade Search Engine Optimization infrastructure for phpBB.
 
-[![phpBB Version](https://img.shields.io/badge/phpBB-3.3.0--3.3.15+-blue.svg)](https://www.phpbb.com/)
+[![phpBB Version](https://img.shields.io/badge/phpBB-3.3.0--3.3.20+-blue.svg)](https://www.phpbb.com/)
 [![PHP Version](https://img.shields.io/badge/PHP-8.1%20%7C%208.2%20%7C%208.3%20%7C%208.4-777bb4.svg)](https://php.net/)
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0--only-green.svg)](LICENSE)
-[![GitHub Release](https://img.shields.io/github/v/release/phpbb-seo/seo-framework.svg)](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.0)
+[![GitHub Release](https://img.shields.io/github/v/release/phpbb-seo/seo-framework.svg)](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.1)
 
 ---
 
 ## Overview
 
-**phpBB SEO Framework (Lite Edition)** is the official search engine optimization extension for phpBB 3.3.x communities. Architected for speed, clean software design, and strict phpBB CDB & Extension Pre-Validator (EPV) compliance, it delivers a zero-SQL hot-path URL rewrite engine routed natively through phpBB's Symfony front controller (`app.php`), automated metadata generation, keyset-streamed XML sitemaps with constant memory footprint, built-in multi-platform 301 migration, and a high-performance bulk slug backfill engine.
+**phpBB SEO Framework (Lite Edition)** is the official search engine optimization extension for phpBB 3.3.x communities. Architected for speed, clean software design, and strict phpBB CDB & Extension Pre-Validator (EPV) compliance, it delivers a zero-SQL hot-path URL rewrite engine routed natively through phpBB's Symfony front controller (`app.php`) with full core script delegation (`viewtopic`, `viewforum`, `memberlist`), automated metadata generation, keyset-streamed XML sitemaps with constant memory footprint, built-in multi-platform 301 migration, and a high-performance bulk slug backfill engine.
 
 * **Official Website**: [https://www.phpbbseo.com/](https://www.phpbbseo.com/)
 * **GitHub Repository**: [https://github.com/phpbb-seo/seo-framework](https://github.com/phpbb-seo/seo-framework)
-* **Latest Release**: [v1.4.0](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.0)
+* **Latest Release**: [v1.4.1](https://github.com/phpbb-seo/seo-framework/releases/tag/v1.4.1)
 
 ---
 
 ## Core Features (Lite Edition)
 
 ### 🔗 Zero-SQL SEO URL Engine & Native Symfony Routing
-* **Native `app.php` Integration (Zero Core Modifications)**: Inbound SEO URLs for Forums, Topics, Member Profiles, Groups, and Legacy patterns are registered via Symfony `DynamicRouteLoader` and served through native phpBB controllers (`ForumController`, `TopicController`, `MemberController`, `LegacyRedirectController`) without modifying `.htaccess` or core phpBB files.
+* **Native `app.php` Integration & Full Core Parity (Zero Core Modifications)**: Inbound SEO URLs for Forums, Topics, Member Profiles, Groups, and Legacy patterns are registered via Symfony `DynamicRouteLoader` and delegated directly through `CorePageDelegate` to phpBB's own core `viewforum`, `viewtopic`, and `memberlist` scripts—guaranteeing 100% parity for ACL checks, polls, signatures, quick-mod tools, read tracking, shadow topic filtering, link forums, and every core event without modifying `.htaccess` or core phpBB files.
 * **Zero Database Queries on Hot Path**: Runtime outbound link rewriting through `append_sid()` operates entirely in-memory with **0 SQL queries**, backed by phpBB's native cache service.
 * **Configurable Permalinks**: Flexible URL pattern templates for Forums, Topics, Member Profiles, and Usergroups (Modern, Compact, Classic, and fully customizable structures), with full support for both URL rewriting (`mod_rewrite` enabled) and fallback `app.php` mode (`enable_mod_rewrite = 0`).
 * **Persistent Slug Read-Model**: Authoritative slug index ensuring stable, deterministic URL resolution without altering phpBB core database tables.
@@ -95,7 +95,7 @@ Learn more about the Pro Edition at [https://www.phpbbseo.com/](https://www.phpb
 
 ## Requirements
 
-* **phpBB**: `3.3.0` – `3.3.15+` (fully compatible across all phpBB 3.3.x releases)
+* **phpBB**: `3.3.0` – `3.3.20+` (fully compatible across all phpBB 3.3.x releases)
 * **PHP**: `8.1`, `8.2`, `8.3`, or `8.4+` (verified with Extension Pre Validator standards)
 * **Web Servers**:
   * Apache 2.4+ (with `mod_rewrite` enabled)
@@ -108,7 +108,7 @@ Learn more about the Pro Edition at [https://www.phpbbseo.com/](https://www.phpb
 
 ### Fresh Installation (3 Simple Steps)
 
-1. Download `phpbbseo_framework_1.4.0.zip` from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page and extract it into:
+1. Download `phpbbseo_framework_1.4.1.zip` from the [Releases](https://github.com/phpbb-seo/seo-framework/releases) page and extract it into:
    ```text
    ext/phpbbseo/framework/
    ```
@@ -133,11 +133,11 @@ Learn more about the Pro Edition at [https://www.phpbbseo.com/](https://www.phpb
 
 4. Visit **ACP &raquo; Extensions &raquo; SEO Framework** to customize permalinks, titles & meta templates, and XML sitemaps.
 
-### Upgrading from v1.3.x or Earlier
+### Upgrading from v1.4.0 or v1.3.x
 
 1. In **ACP &raquo; Customise &raquo; Manage Extensions**, click **Disable** on **phpBB SEO Framework** (do *not* click *Delete data*).
-2. Delete the old `ext/phpbbseo/framework/` folder (to remove obsolete `1.3.x` files such as `rewrite.php`, `Update/`, and `store/`) and upload the `1.4.0` files to `ext/phpbbseo/framework/`.
-3. If your root `.htaccess` (or Nginx config) previously pointed to `ext/phpbbseo/framework/rewrite.php` or contained a `# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback` block from `1.3.x`, restore phpBB's stock `RewriteRule ^(.*)$ app.php [QSA,L]` rule.
+2. Delete the old `ext/phpbbseo/framework/` folder (to remove obsolete `1.3.x` files such as `rewrite.php`, `Update/`, and `store/`) and upload the `1.4.1` files to `ext/phpbbseo/framework/`.
+3. *(Upgrading from `1.3.x` only)* If your root `.htaccess` (or Nginx config) previously pointed to `ext/phpbbseo/framework/rewrite.php` or contained a `# BEGIN phpBB SEO Framework Lite - Safe Uninstall Fallback` block, restore phpBB's stock `RewriteRule ^(.*)$ app.php [QSA,L]` rule.
 4. Click **Enable** on **phpBB SEO Framework**, then run **ACP &raquo; General &raquo; Purge the cache**.
 
 ---

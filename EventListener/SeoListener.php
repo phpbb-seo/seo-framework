@@ -67,6 +67,7 @@ class SeoListener implements EventSubscriberInterface
             'core.submit_post_end'                      => 'onSubmitPostEnd',
             'core.delete_topics_after_query'            => 'onDeleteTopicsAfter',
             'core.delete_user_after'                    => 'onDeleteUserAfter',
+            'core.update_username'                      => 'onUpdateUsername',
             'core.user_add_after'                       => 'onUserAddAfter',
             'core.ucp_register_register_after'          => 'onUserAddAfter',
             'core.login_box_modify_template_data'       => 'onLoginBoxModifyTemplateData',
@@ -417,23 +418,10 @@ class SeoListener implements EventSubscriberInterface
         }
 
         if ($this->configProvider->isEnabled()) {
-            try {
-                $this->user->add_lang_ext('phpbbseo/framework', 'seo_common');
-                $poweredByLabel = $this->user->lang('SEO_POWERED_BY');
-                if (empty($poweredByLabel) || $poweredByLabel === 'SEO_POWERED_BY') {
-                    $poweredByLabel = 'SEO powered by';
-                }
-                $brandLink = '<a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>';
-                $this->template->assign_vars([
-                    'S_SEO_FOOTER_ATTRIBUTION' => true,
-                    'L_SEO_POWERED_BY'         => $poweredByLabel . ' ' . $brandLink,
-                ]);
-            } catch (\Throwable) {
-                $this->template->assign_vars([
-                    'S_SEO_FOOTER_ATTRIBUTION' => true,
-                    'L_SEO_POWERED_BY'         => 'SEO powered by <a href="https://www.phpbbseo.com/" rel="nofollow">phpBB SEO</a>',
-                ]);
-            }
+            $this->user->add_lang_ext('phpbbseo/framework', 'seo_common');
+            $this->template->assign_vars([
+                'S_SEO_FOOTER_ATTRIBUTION' => true,
+            ]);
         }
 
         if (!$this->configProvider->isRewriteEnabled()) {

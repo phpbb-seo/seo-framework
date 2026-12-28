@@ -22,4 +22,6 @@ $lang = array_merge($lang, [
 	'SEO_XSL_COL_CHANGEFREQ'   => 'Change Frequency',
 	'SEO_XSL_COL_PRIORITY'     => 'Priority',
 	'SEO_XSL_BACK_TO_INDEX'    => 'Back to Sitemap Index',
+	'SEO_ERR_UNAUTHORIZED'     => 'Unauthorized session. Please log in.',
+	'SEO_ERR_FORBIDDEN'        => 'Access denied. Administrative privileges required.',
 ]);

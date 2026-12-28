@@ -162,7 +162,7 @@ class LegacyRedirectController
 
 	private function isTopicReadable(int $topicId): bool
 	{
-		$sql = 'SELECT t.forum_id, t.topic_visibility, t.topic_poster, f.forum_password
+		$sql = 'SELECT t.forum_id, t.topic_visibility, t.topic_status, t.topic_poster, f.forum_password
 			FROM ' . TOPICS_TABLE . ' t
 			INNER JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = t.forum_id
 			WHERE t.topic_id = ' . (int) $topicId;
@@ -171,6 +171,11 @@ class LegacyRedirectController
 		$this->db->sql_freeresult($result);
 
 		if (!$row) {
+			return false;
+		}
+
+		$movedStatus = defined('ITEM_MOVED') ? ITEM_MOVED : 2;
+		if (isset($row['topic_status']) && (int) $row['topic_status'] === $movedStatus) {
 			return false;
 		}
 

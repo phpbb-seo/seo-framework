@@ -140,12 +140,7 @@ class CanonicalResolver
         switch ($script) {
             case 'viewtopic.php':
                 $pVal = $query['p'] ?? ($query['amp;p'] ?? null);
-                $postId = null;
-                if ($pVal !== null && is_numeric($pVal) && (int) $pVal > 0) {
-                    $postId = (int) $pVal;
-                } elseif (!empty($GLOBALS['post_id']) && (int) $GLOBALS['post_id'] > 0) {
-                    $postId = (int) $GLOBALS['post_id'];
-                }
+                $postId = ($pVal !== null && is_numeric($pVal) && (int) $pVal > 0) ? (int) $pVal : null;
 
                 $pos = ($postId !== null)
                     ? $this->permalinkProfile->getEntityContext()->getPostPosition($postId)
@@ -155,8 +150,6 @@ class CanonicalResolver
                 $topicId = null;
                 if ($tVal !== null && is_numeric($tVal) && (int) $tVal > 0) {
                     $topicId = (int) $tVal;
-                } elseif (!empty($GLOBALS['topic_id']) && (int) $GLOBALS['topic_id'] > 0) {
-                    $topicId = (int) $GLOBALS['topic_id'];
                 } elseif ($pos !== null) {
                     $topicId = $pos['topic_id'];
                 } elseif ($postId !== null) {
@@ -173,14 +166,11 @@ class CanonicalResolver
                 // 1. Post position offset within topic if a resolvable post ID is present
                 //    (the page containing the post must be loaded so the #p{id} anchor is reachable)
                 // 2. Explicit query parameter 'start' (authoritative for pure topic pagination)
-                // 3. Global $start if positive
-                // 4. Default to 0
+                // 3. Default to 0
                 if ($pos !== null && isset($pos['prev_posts'])) {
                     $start = (int) (floor($pos['prev_posts'] / $postsPerPage) * $postsPerPage);
                 } elseif (($startVal = $query['start'] ?? ($query['amp;start'] ?? null)) !== null && is_numeric($startVal)) {
                     $start = max(0, (int) $startVal);
-                } elseif (!empty($GLOBALS['start']) && (int) $GLOBALS['start'] > 0) {
-                    $start = (int) $GLOBALS['start'];
                 } else {
                     $start = 0;
                 }

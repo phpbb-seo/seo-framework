@@ -418,7 +418,7 @@ class SlugRepository
         }
 
         $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, p.post_visibility, p.poster_id,
-                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_poster,
+                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_status, t.topic_poster,
                        f.forum_password
             FROM ' . POSTS_TABLE . ' p
             LEFT JOIN ' . TOPICS_TABLE . ' t ON t.topic_id = p.topic_id
@@ -483,7 +483,7 @@ class SlugRepository
         }
 
         $sql = 'SELECT p.post_id, p.topic_id, p.forum_id, p.post_time, p.post_visibility, p.poster_id,
-                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_poster,
+                       t.topic_first_post_id, t.topic_last_post_id, t.topic_posts_approved, t.topic_visibility, t.topic_status, t.topic_poster,
                        f.forum_password
             FROM ' . POSTS_TABLE . ' p
             LEFT JOIN ' . TOPICS_TABLE . ' t ON t.topic_id = p.topic_id
@@ -667,12 +667,16 @@ class SlugRepository
                 return $allowed;
 
             case 'topic':
-                $sql = 'SELECT t.topic_id, t.forum_id, t.topic_visibility, t.topic_poster, t.topic_type, f.forum_password
+                $movedStatus = defined('ITEM_MOVED') ? ITEM_MOVED : 2;
+                $sql = 'SELECT t.topic_id, t.forum_id, t.topic_visibility, t.topic_status, t.topic_poster, t.topic_type, f.forum_password
                     FROM ' . TOPICS_TABLE . ' t
                     LEFT JOIN ' . FORUMS_TABLE . ' f ON f.forum_id = t.forum_id
                     WHERE ' . $this->db->sql_in_set('t.topic_id', $ids);
                 $result = $this->db->sql_query($sql);
                 while ($row = $this->db->sql_fetchrow($result)) {
+                    if (isset($row['topic_status']) && (int) $row['topic_status'] === $movedStatus) {
+                        continue;
+                    }
                     $forumId = (int) $row['forum_id'];
                     if ($forumId > 0) {
                         if (!$this->auth->acl_get('f_read', $forumId)) {
@@ -697,7 +701,24 @@ class SlugRepository
                 return $allowed;
 
             case 'member':
-                return $this->auth->acl_gets('u_viewprofile', 'a_user', 'a_useradd', 'a_userdel') ? $ids : [];
+                if (!$this->auth->acl_gets('u_viewprofile', 'a_user', 'a_useradd', 'a_userdel')) {
+                    return [];
+                }
+                if ($this->auth->acl_get('a_user')) {
+                    return $ids;
+                }
+                $userNormal = defined('USER_NORMAL') ? USER_NORMAL : 0;
+                $userFounder = defined('USER_FOUNDER') ? USER_FOUNDER : 3;
+                $sql = 'SELECT user_id
+                    FROM ' . USERS_TABLE . '
+                    WHERE ' . $this->db->sql_in_set('user_id', array_map('intval', $ids)) . '
+                        AND ' . $this->db->sql_in_set('user_type', [$userNormal, $userFounder]);
+                $result = $this->db->sql_query($sql);
+                while ($row = $this->db->sql_fetchrow($result)) {
+                    $allowed[] = (int) $row['user_id'];
+                }
+                $this->db->sql_freeresult($result);
+                return $allowed;
 
             case 'group':
                 $hiddenType = defined('GROUP_HIDDEN') ? GROUP_HIDDEN : 2;
@@ -746,6 +767,11 @@ class SlugRepository
     {
         if ($this->auth === null) {
             return true;
+        }
+
+        $movedStatus = defined('ITEM_MOVED') ? ITEM_MOVED : 2;
+        if (isset($row['topic_status']) && (int) $row['topic_status'] === $movedStatus) {
+            return false;
         }
 
         if ($forumId > 0) {

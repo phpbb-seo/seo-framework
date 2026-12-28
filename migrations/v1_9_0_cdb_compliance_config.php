@@ -25,7 +25,10 @@ class v1_9_0_cdb_compliance_config extends \phpbb\db\migration\migration
 			['config.update', ['phpbbseo_safe_uninstall_prepared', '0']],
 			['config.update', ['phpbbseo_framework_enable', '1']],
 			['config.update', ['seo_rewrite_enabled', '1']],
-			['config.remove', ['seo_rewrite_enable']],
+			['if', [
+				isset($this->config['seo_rewrite_enable']),
+				['config.remove', ['seo_rewrite_enable']],
+			]],
 			['config.update', ['phpbbseo_framework_version', '1.4.0']],
 		];
 	}

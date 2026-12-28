@@ -184,9 +184,18 @@
 		return { form_token: formToken || '', creation_time: creationTime || '' };
 	}
 
-	function showAlert(msg, isError, isSuccess) {
+	function showAlert(msg, detail, isError, isSuccess) {
 		rebuildAlert.style.display = 'block';
-		rebuildAlert.innerHTML = msg;
+		rebuildAlert.textContent = '';
+		var textNode = document.createTextNode(msg);
+		rebuildAlert.appendChild(textNode);
+		if (detail) {
+			rebuildAlert.appendChild(document.createElement('br'));
+			var small = document.createElement('small');
+			small.style.opacity = '0.85';
+			small.textContent = detail;
+			rebuildAlert.appendChild(small);
+		}
 		if (isError) {
 			rebuildAlert.style.background = '#fee2e2';
 			rebuildAlert.style.color = '#991b1b';
@@ -222,7 +231,7 @@
 			formData.append('action_backfill_step', '1');
 		}
 
-		progressStatus.textContent = 'Processing...';
+		progressStatus.textContent = '{LA_SEO_REBUILD_PROCESSING}';
 
 		fetch(url, {
 			method: 'POST',
@@ -244,7 +253,7 @@
 		})
 		.then(function(data) {
 			if (!data || !data.success) {
-				throw new Error((data && data.error) ? data.error : 'Invalid response from server.');
+				throw new Error((data && data.error) ? data.error : '{LA_SEO_REBUILD_INVALID_RESPONSE}');
 			}
 
 			lastId = data.last_id;
@@ -257,7 +266,7 @@
 				btnRebuild.style.display = 'none';
 				if (statMissingVal) statMissingVal.textContent = '0';
 				if (noticeMissingCount) noticeMissingCount.textContent = '0';
-				showAlert('&#10004; {L_SEO_REBUILD_COMPLETE}', false, true);
+				showAlert('\u2714 {LA_SEO_REBUILD_COMPLETE}', '', false, true);
 			} else {
 				sendStep(lastId, useFallback);
 			}
@@ -265,9 +274,9 @@
 		.catch(function(err) {
 			isRunning = false;
 			btnRebuild.disabled = false;
-			btnRebuild.textContent = '{L_SEO_RESUME_REBUILD}';
-			progressStatus.textContent = 'Paused';
-			showAlert('&#9888; {L_SEO_REBUILD_PAUSED}<br><small style="opacity: 0.85;">' + (err.message || err) + '</small>', true, false);
+			btnRebuild.textContent = '{LA_SEO_RESUME_REBUILD}';
+			progressStatus.textContent = '{LA_SEO_REBUILD_PAUSED_SHORT}';
+			showAlert('\u26A0 {LA_SEO_REBUILD_PAUSED}', String(err.message || err), true, false);
 		});
 	}
 
@@ -275,7 +284,7 @@
 		if (isRunning) return;
 		isRunning = true;
 		btnRebuild.disabled = true;
-		btnRebuild.textContent = 'Rebuilding...';
+		btnRebuild.textContent = '{LA_SEO_REBUILD_BTN_BUSY}';
 		progressWrap.style.display = 'block';
 		rebuildAlert.style.display = 'none';
 

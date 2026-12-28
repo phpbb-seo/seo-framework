@@ -104,9 +104,9 @@ class CanonicalResolverTest extends TestCase
     }
 
     /**
-     * BUG 1: Global start fallback when query string omits start.
+     * BUG 1: CanonicalResolver strictly ignores $GLOBALS and relies solely on RequestContext.
      */
-    public function testGlobalsStartFallbackWhenQueryStringMissing(): void
+    public function testGlobalsStartIsIgnoredWhenQueryStringMissing(): void
     {
         $GLOBALS['start'] = 20;
         $GLOBALS['topic_id'] = 100;
@@ -121,7 +121,7 @@ class CanonicalResolverTest extends TestCase
 
         $canonicalUrl = $this->resolver->resolve($context);
         $this->assertNotNull($canonicalUrl);
-        $this->assertSame('https://localhost/phpbb/topic/multi-page-test-topic-100/page/2/', $canonicalUrl);
+        $this->assertSame('https://localhost/phpbb/topic/multi-page-test-topic-100/', $canonicalUrl);
     }
 
     /**

@@ -5,6 +5,33 @@ All notable changes to the **phpBB SEO Framework** project will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-28
+
+### Changed
+- **Direct Core Script Delegation (`CorePageDelegate`)**:
+  - Refactored `TopicController`, `ForumController`, and `MemberController` to delegate directly to phpBB's own core `viewtopic`, `viewforum`, and `memberlist` scripts (cached cleanly inside phpBB's `cache/{env}/phpbbseo_delegates/` directory, keyed by `PHPBB_VERSION`, `filemtime`, and `filesize` with `sha256` and strict `0755`/`0644` permissions).
+  - Restores 100% parity with core phpBB features including poll voting persistence, online markers, contact rows, edit/delete notices, guest signatures, forward-only `markread`, quick-mod tools, approve forms, soft-deleted post handling, forum permissions, subscriptions, global announcements, shadow topic filtering, link forum click tracking, and all core events.
+  - Dynamically respects `$this->phpExt` across all delegated scripts and updates `$user->page` so login redirects preserve topic/forum/page context.
+- **Native ACP Asset Loading (Fixes #3)**:
+  - Replaced `{T_ASSETS_PATH}/../ext/...` links in `adm/style/acp_seo_header.html` and `adm/style/acp_seo_footer.html` with native phpBB `<!-- INCLUDECSS @phpbbseo_framework/css/pseo_admin.css -->` and `<!-- INCLUDEJS @phpbbseo_framework/js/pseo_admin.js -->` directives.
+- **Template & Code Hygiene**:
+  - Moved footer attribution link markup from PHP into `styles/all/template/event/overall_footer_copyright_append.html` and subscribed `core.update_username`.
+  - Localized `BackfillController` error responses and `acp_seo_sitemap.html` JavaScript status strings; replaced `innerHTML` with safe DOM/`textContent` rendering.
+  - Removed all remaining `$GLOBALS` reads in `CanonicalResolver` and unreachable `<!-- ELSE -->` branches in `adm/style/acp_seo_header.html`.
+  - Normalized `config/services.yml` to LF line endings and stripped UTF-8 BOM from `adm/style/acp_seo_safe_uninstall.html`.
+  - Added `migrations/v1_9_1_version_141.php` and updated `Version::VERSION` to `1.4.1`.
+
+### Security
+- **Shadow / Moved Topic Filtering (`ITEM_MOVED`)**: Excluded moved/shadow topics from `SitemapRepository` queries, `SlugRepository::filterAuthorizedIds()`, `SlugRepository::isPostRowAuthorized()`, and `LegacyRedirectController::isTopicReadable()`.
+- **Pending / Unactivated Member Filtering**: Restricted `SlugRepository::filterAuthorizedIds('member', ...)` so non-admin users only receive slugs for active accounts (`USER_NORMAL`, `USER_FOUNDER`).
+
+### Fixed
+- **Clean Data Deletion Migration Guard**: Wrapped `config.remove` for `seo_rewrite_enable` in `migrations/v1_9_0_cdb_compliance_config.php` inside an `if` existence check so Delete Data never recreates an empty row.
+- **Integer Overflow Route Protection**: Constrained `{id}`, `{page}`, and `{start}` route requirements in `Routing/DynamicRouteLoader.php` and `config/routing.yml` from `\d+` to `\d{1,10}` so oversized numbers return HTTP 404 instead of HTTP 500.
+- **EPV & Test Suite**: Zero Fatals, Errors, Warnings, or Notices under EPV `--debug`; added `CorePageDelegateTest` (246 PHPUnit tests, 860 assertions passing).
+
+---
+
 ## [1.4.0] - 2026-11-29
 
 ### Changed

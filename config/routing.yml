@@ -17,7 +17,7 @@ phpbbseo_framework_sitemap_topics:
     path: /sitemap-topics-{page}.xml
     defaults: { _controller: phpbbseo.framework.controller.sitemap:topicsAction }
     requirements:
-        page: '\d+'
+        page: '\d{1,10}'
     methods: [GET, HEAD]
 
 phpbbseo_framework_sitemap_xsl:
